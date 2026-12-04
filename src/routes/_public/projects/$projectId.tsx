@@ -39,6 +39,8 @@ interface ProjectDetailData {
   history: GetProjectResult["history"];
   project: NonNullable<GetProjectResult["project"]>;
   projectCategories: GetProjectResult["categories"];
+  proposerIsNew: GetProjectResult["proposerIsNew"];
+  proposerPrompt: GetProjectResult["proposerPrompt"];
   viewerIsOwner: GetProjectResult["viewerIsOwner"];
   viewerIsStaff: GetProjectResult["viewerIsStaff"];
 }
@@ -103,6 +105,8 @@ export const Route = createFileRoute("/_public/projects/$projectId")({
       bookmarkCount: data.bookmarkCount,
       history: data.history,
       canEdit: data.canEdit,
+      proposerIsNew: data.proposerIsNew,
+      proposerPrompt: data.proposerPrompt,
       viewerIsStaff: data.viewerIsStaff,
       viewerIsOwner: data.viewerIsOwner,
       projectCategories: data.categories,
@@ -118,6 +122,8 @@ function ProjectDetail() {
     bookmarkCount,
     history,
     canEdit,
+    proposerIsNew,
+    proposerPrompt,
     viewerIsStaff,
     viewerIsOwner,
     projectCategories,
@@ -204,6 +210,7 @@ function ProjectDetail() {
             id: project.id,
             status: project.status,
           }}
+          proposerPrompt={proposerPrompt}
         />
       )}
 
@@ -267,6 +274,7 @@ function ProjectDetail() {
             status: project.status,
             deletedAt: project.deletedAt,
           }}
+          proposerIsNew={proposerIsNew}
           viewerIsOwner={viewerIsOwner}
         />
       )}

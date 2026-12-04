@@ -139,6 +139,28 @@ export const USER_ROLES = ["user", "instructor", "admin"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 /**
+ * How a proposer heard about EECS Capstone (#783), in the order the submit
+ * dialog lists them. Stored as `text` rather than a `pgEnum`, because this
+ * list will change and retiring an enum value means rebuilding the type, so
+ * this tuple and the server's validator are the whole anchor, as for
+ * `USER_ROLES`. The labels are in `referral.ts`.
+ */
+export const REFERRAL_SOURCES = [
+  "colleague",
+  "osu_faculty_staff",
+  "student_alum",
+  "event",
+  "capstone_staff",
+  "web",
+  "social",
+  "returning",
+  "osu_student",
+  "other",
+] as const;
+
+export type ReferralSource = (typeof REFERRAL_SOURCES)[number];
+
+/**
  * Constrains one union to be a subset of another, and resolves to the subset.
  * `Part extends Whole` is the assertion: a member of `Part` that `Whole` does
  * not have fails to compile where the alias is used.

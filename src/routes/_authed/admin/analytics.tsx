@@ -27,6 +27,7 @@ import { requireStaff } from "#/lib/access-denied";
 import { bookmarksPer, slotsHint } from "#/lib/analytics-copy";
 import { pageTitle } from "#/lib/page-title";
 import { PROJECT_STATUS_LABEL } from "#/lib/project-workflow";
+import { REFERRAL_NOT_ANSWERED, REFERRAL_SOURCE_LABEL } from "#/lib/referral";
 import { resolveRange } from "#/lib/report-range";
 import type { SortState } from "#/lib/table-state";
 import { useAdminTable } from "#/lib/use-admin-table";
@@ -114,6 +115,11 @@ const ROLE_LABEL: Record<UserRole, string> = {
   admin: "Admin",
   instructor: "Instructor",
   user: "User",
+};
+
+const REFERRAL_ROW_LABEL: Record<string, string> = {
+  ...REFERRAL_SOURCE_LABEL,
+  [REFERRAL_NOT_ANSWERED]: "Not answered",
 };
 
 const COUNT = new Intl.NumberFormat("en-US");
@@ -321,11 +327,13 @@ function FlowCard({
 }
 
 function Breakdown({
+  hint,
   labels,
   rows,
   scope,
   title,
 }: {
+  hint?: string;
   labels?: Record<string, string>;
   rows: Bucket[];
   scope: "program" | "global";
@@ -339,6 +347,7 @@ function Breakdown({
           {scope === "program" ? "per program" : "global"}
         </span>
       </p>
+      {hint && <p className="text-muted-foreground mt-0.5 text-xs">{hint}</p>}
       {rows.length === 0 ? (
         <p className="text-muted-foreground mt-2 text-sm">Nothing yet.</p>
       ) : (
@@ -590,6 +599,13 @@ function AnalyticsPage() {
             scope="global"
           />
         )}
+        <Breakdown
+          hint="Each person once: their first submit in this app falls in the range and none of their projects had been approved before it. Imports are never counted. By the first answer they gave."
+          labels={REFERRAL_ROW_LABEL}
+          rows={view.flows.newProposersByReferral}
+          scope="global"
+          title="How new proposers heard about EECS Capstone"
+        />
       </div>
 
       <SectionHeading note="Stocks. The date range does not apply here.">

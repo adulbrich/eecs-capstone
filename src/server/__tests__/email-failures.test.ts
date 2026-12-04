@@ -48,6 +48,8 @@ const PROJECT = {
   id: "p1",
   proposerEmail: "alex@oregonstate.edu",
   proposerId: null,
+  referralDetail: null,
+  referralSource: null,
   title: "Robot arm",
 };
 const STAFF = "u-staff";

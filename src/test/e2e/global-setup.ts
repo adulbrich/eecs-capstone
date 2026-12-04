@@ -17,7 +17,13 @@ import {
   USER_AUTH,
 } from "./constants";
 import type { Db } from "./fixtures";
-import { openDb, sweepOrphans } from "./fixtures";
+import {
+  createFixtureProject,
+  fixtureName,
+  openDb,
+  sweepOrphans,
+  userIdByEmail,
+} from "./fixtures";
 
 export default async function globalSetup() {
   const { db, close } = openDb();
@@ -26,6 +32,15 @@ export default async function globalSetup() {
     await requireSeededUser(db, "admin@example.com", "admin");
     await requireSeededUser(db, OTHER_EMAIL, "user");
     await sweepOrphans(db);
+    // An archived project makes user@example.com a returning proposer for the
+    // whole run (#783), so their Submit for review never opens the first
+    // submit's question whatever order the files run in. The flow that asks
+    // signs in an account of its own. Swept by its prefix next run.
+    await createFixtureProject(db, {
+      title: fixtureName("Returning proposer"),
+      proposerId: await userIdByEmail(db, "user@example.com"),
+      status: "archived",
+    });
   } finally {
     await close();
   }

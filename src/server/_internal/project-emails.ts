@@ -19,6 +19,7 @@ import {
 import type { ProjectStatus } from "#/lib/vocabularies";
 import type { SendEmailFn } from "./email-dispatch";
 import { emailDispatch } from "./email-dispatch";
+import { readProposerStanding } from "./proposer-standing";
 
 /** The parts of a project every proposer-facing email reads. */
 export interface EmailProject {
@@ -30,6 +31,9 @@ export interface EmailProject {
 
 export interface TransitionEmailProject extends EmailProject {
   description: string | null;
+  /** How the proposer heard about us (#783); the submitted notice says it. */
+  referralDetail: string | null;
+  referralSource: string | null;
 }
 
 async function lookupProposer(
@@ -85,16 +89,22 @@ async function sendSubmitted(
     warnNoStaffInbox("submission notice", project.id);
     return;
   }
-  const account = await lookupProposer(project.proposerId);
+  const [account, standing] = await Promise.all([
+    lookupProposer(project.proposerId),
+    readProposerStanding(db, project),
+  ]);
   await send(
     inbox,
     projectSubmittedEmail({
       description: project.description,
+      newProposer: standing?.isNew ?? false,
       proposerEmail: resolveProposerAddress(
         project.proposerEmail,
         account.email
       ),
       proposerName: account.name,
+      referralDetail: project.referralDetail,
+      referralSource: project.referralSource,
       title: project.title,
       url,
     })

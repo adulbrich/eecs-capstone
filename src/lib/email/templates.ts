@@ -1,3 +1,5 @@
+import { referralText } from "../referral";
+
 export interface RenderedEmail {
   html: string;
   subject: string;
@@ -182,25 +184,43 @@ export function signInCodeEmail(input: { otp: string }): RenderedEmail {
   };
 }
 
+/**
+ * The staff inbox's notice of a submission. A new proposer (#783) gets a line
+ * saying so, which is staff's cue to offer the meeting, and the answer to how
+ * they heard about us when the project has one. The detail is the
+ * proposer's own words inside a sentence, so it goes through `oneLine`: a
+ * line break in it cannot start a line of the email's own.
+ */
 export function projectSubmittedEmail(input: {
   description: string | null;
+  newProposer: boolean;
   proposerEmail: string | null;
   proposerName: string | null;
+  referralDetail: string | null;
+  referralSource: string | null;
   title: string;
   url: string;
 }): RenderedEmail {
   const who = describeProposer(input.proposerName, input.proposerEmail);
   const title = oneLine(input.title);
+  const lines = [`${who} submitted a project for review.`, `Title: ${title}`];
+  if (input.newProposer) {
+    lines.push("New proposer: none of their projects has been approved yet.");
+  }
+  if (input.referralSource) {
+    lines.push(
+      `Heard about us from: ${referralText(
+        input.referralSource,
+        oneLineOrNull(input.referralDetail)
+      )}`
+    );
+  }
   return {
     subject: `New project submitted: ${title}`,
-    ...layout(
-      [
-        `${who} submitted a project for review.`,
-        `Title: ${title}`,
-        ...summarize(input.description),
-      ],
-      { label: "Review the project", url: input.url }
-    ),
+    ...layout([...lines, ...summarize(input.description)], {
+      label: "Review the project",
+      url: input.url,
+    }),
   };
 }
 

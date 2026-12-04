@@ -8,7 +8,16 @@ import {
   within,
 } from "@testing-library/react";
 import type * as React from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { renderWithQueryClient } from "./shared/query-client";
 
 // The real module beside the stub `Link`: the staff reads' `queryFn`s call
@@ -215,6 +224,8 @@ beforeEach(() => {
     accountLinked: true,
     accountName: "proposer@example.com",
     email: "proposer@example.com",
+    referralDetail: null,
+    referralSource: null,
     studentProposed: false,
   });
 });
@@ -251,6 +262,7 @@ function panel(status: string, id = PROJECT_ID, viewerIsOwner = false) {
       key={id}
       onChanged={() => Promise.resolve()}
       project={project(status, id)}
+      proposerIsNew={null}
       viewerIsOwner={viewerIsOwner}
     />
   );
@@ -716,6 +728,228 @@ describe("StaffProjectPanel review-email control", () => {
         sendEmail: true,
       },
     });
+  });
+});
+
+describe("StaffProjectPanel new proposer (#783)", () => {
+  // Radix Select reads a few DOM APIs jsdom omits.
+  beforeAll(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn();
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
+  });
+
+  const HINT = /^None of their projects has been approved yet\./u;
+
+  /**
+   * The page as far as the badge goes: the flag comes from the loader, and
+   * `onChanged` reruns it, here answering with what the server would say
+   * after the save or transition.
+   */
+  function Page({ after }: { after: boolean | null }) {
+    const [isNew, setIsNew] = useState<boolean | null>(true);
+    return (
+      <StaffProjectPanel
+        onChanged={() => {
+          setIsNew(after);
+          return Promise.resolve();
+        }}
+        project={project("submitted")}
+        proposerIsNew={isNew}
+        viewerIsOwner={false}
+      />
+    );
+  }
+
+  it("badges a new proposer with the hint, and nobody else", async () => {
+    const { rerender } = renderWithQueryClient(
+      <StaffProjectPanel
+        onChanged={() => Promise.resolve()}
+        project={project("submitted")}
+        proposerIsNew={true}
+        viewerIsOwner={false}
+      />
+    );
+    expect(screen.getByText("New proposer")).toBeTruthy();
+    expect(screen.getByText(HINT)).toBeTruthy();
+    for (const flag of [false, null]) {
+      rerender(
+        <StaffProjectPanel
+          onChanged={() => Promise.resolve()}
+          project={project("submitted")}
+          proposerIsNew={flag}
+          viewerIsOwner={false}
+        />
+      );
+      expect(screen.queryByText("New proposer")).toBeNull();
+    }
+    await screen.findByLabelText("Proposer email");
+  });
+
+  it("takes the badge away when an approval reruns the page, without a reload", async () => {
+    renderWithQueryClient(<Page after={false} />);
+    expect(screen.getByText("New proposer")).toBeTruthy();
+    fireEvent.click(screen.getByTitle(/^Move to Approved\./u));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.queryByText("New proposer")).toBeNull());
+  });
+
+  it("takes the badge away when a proposer save reruns the page", async () => {
+    renderWithQueryClient(<Page after={false} />);
+    const save = (await screen.findByRole("button", {
+      name: "Save proposer",
+    })) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole("checkbox", { name: "Student proposed" }));
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByText("New proposer")).toBeNull());
+  });
+
+  function chooseReferral(name: string) {
+    fireEvent.keyDown(
+      screen.getByRole("combobox", {
+        name: "How did you hear about EECS Capstone?",
+      }),
+      { key: "ArrowDown" }
+    );
+    fireEvent.click(screen.getByRole("option", { name }));
+  }
+
+  it("prefills the answer and saves a change to it under the one Save", async () => {
+    getProposerForEdit.mockResolvedValue({
+      accountLinked: true,
+      accountName: "proposer@example.com",
+      email: "proposer@example.com",
+      referralDetail: "Dana",
+      referralSource: "colleague",
+      studentProposed: false,
+    });
+    renderPanel("submitted");
+    const save = (await screen.findByRole("button", {
+      name: "Save proposer",
+    })) as HTMLButtonElement;
+    const detail = (await screen.findByLabelText(
+      "Who or where? (optional)"
+    )) as HTMLInputElement;
+    expect(detail.value).toBe("Dana");
+    expect(save.disabled).toBe(true);
+
+    chooseReferral("An event");
+    fireEvent.change(screen.getByLabelText("Who or where? (optional)"), {
+      target: { value: "Career fair" },
+    });
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(updateProjectProposer).toHaveBeenCalledWith({
+        data: {
+          id: PROJECT_ID,
+          proposerEmail: "proposer@example.com",
+          referral: { detail: "Career fair", source: "event" },
+          sendEmail: true,
+          studentProposed: false,
+        },
+      })
+    );
+  });
+
+  it("clears the pair when staff choose no answer", async () => {
+    getProposerForEdit.mockResolvedValue({
+      accountLinked: true,
+      accountName: "proposer@example.com",
+      email: "proposer@example.com",
+      referralDetail: "Dana",
+      referralSource: "colleague",
+      studentProposed: false,
+    });
+    renderPanel("submitted");
+    await screen.findByLabelText("Who or where? (optional)");
+    chooseReferral("No answer");
+    fireEvent.click(screen.getByRole("button", { name: "Save proposer" }));
+    await waitFor(() =>
+      expect(updateProjectProposer).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          referral: { detail: null, source: null },
+        }),
+      })
+    );
+  });
+
+  it("follows an answer that arrived since the panel loaded, so the next Save keeps it", async () => {
+    // Loaded before the proposer answered; the reread after an unrelated
+    // save brings the answer. An untouched pair shows it and sends nothing.
+    const record = {
+      accountLinked: true,
+      accountName: "proposer@example.com",
+      email: "proposer@example.com",
+      studentProposed: false,
+    };
+    getProposerForEdit
+      .mockResolvedValueOnce({
+        ...record,
+        referralDetail: null,
+        referralSource: null,
+      })
+      .mockResolvedValue({
+        ...record,
+        referralDetail: "Dana",
+        referralSource: "colleague",
+        studentProposed: true,
+      });
+    renderPanel("submitted");
+    fireEvent.click(await screen.findByLabelText("Student proposed"));
+    fireEvent.click(screen.getByRole("button", { name: "Save proposer" }));
+    await waitFor(() => expect(getProposerForEdit).toHaveBeenCalledTimes(2));
+
+    const detail = (await screen.findByLabelText(
+      "Who or where? (optional)"
+    )) as HTMLInputElement;
+    expect(detail.value).toBe("Dana");
+    const save = screen.getByRole("button", {
+      name: "Save proposer",
+    }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+
+    fireEvent.click(screen.getByLabelText("Student proposed"));
+    fireEvent.click(save);
+    await waitFor(() => expect(updateProjectProposer).toHaveBeenCalledTimes(2));
+    expect(updateProjectProposer.mock.calls[1][0].data).not.toHaveProperty(
+      "referral"
+    );
+  });
+
+  it("keeps an answer typed while a save was in flight", async () => {
+    getProposerForEdit.mockResolvedValue({
+      accountLinked: true,
+      accountName: "proposer@example.com",
+      email: "proposer@example.com",
+      referralDetail: null,
+      referralSource: null,
+      studentProposed: false,
+    });
+    let land: () => void = () => undefined;
+    updateProjectProposer.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        land = resolve;
+      })
+    );
+    renderPanel("submitted");
+    fireEvent.click(await screen.findByLabelText("Student proposed"));
+    fireEvent.click(screen.getByRole("button", { name: "Save proposer" }));
+    chooseReferral("An event");
+    land();
+    await waitFor(() => expect(getProposerForEdit).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Save proposer",
+          }) as HTMLButtonElement
+        ).disabled
+      ).toBe(false)
+    );
+    expect(screen.getByLabelText("Who or where? (optional)")).toBeTruthy();
   });
 });
 
@@ -1394,6 +1628,7 @@ describe("StaffProjectPanel late answers across a project change", () => {
       <StaffProjectPanel
         onChanged={() => Promise.resolve()}
         project={project("submitted", id)}
+        proposerIsNew={null}
         viewerIsOwner={false}
       />
     );
@@ -1469,6 +1704,7 @@ describe("StaffProjectPanel refetches after a save", () => {
       <StaffProjectPanel
         onChanged={onChanged}
         project={project("submitted")}
+        proposerIsNew={null}
         viewerIsOwner={false}
       />
     );
@@ -1570,6 +1806,7 @@ describe("StaffProjectPanel tells the Social preview section to wait", () => {
       <StaffProjectPanel
         onChanged={onChanged}
         project={project(from)}
+        proposerIsNew={null}
         viewerIsOwner={false}
       />
     );
@@ -1635,6 +1872,7 @@ describe("StaffProjectPanel tells the Social preview section to wait", () => {
       <StaffProjectPanel
         onChanged={() => Promise.resolve()}
         project={{ ...project("published"), deletedAt: new Date() }}
+        proposerIsNew={null}
         viewerIsOwner={false}
       />
     );

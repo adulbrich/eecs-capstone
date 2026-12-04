@@ -33,6 +33,7 @@ function bookmarkProjectTitle(slot: number): string {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BASE_URL = "http://localhost:3000";
+const NEW_PROPOSER_EMAIL = "a11y-new-proposer@example.com";
 
 export default async function globalSetup(config: FullConfig) {
   loadDotenv({ path: [".env.local", ".env"] });
@@ -61,7 +62,52 @@ export default async function globalSetup(config: FullConfig) {
       email: "admin@example.com",
       outputPath: join(__dirname, ".admin-auth.json"),
     }),
+    saveStorageState({
+      baseURL: BASE_URL,
+      email: NEW_PROPOSER_EMAIL,
+      outputPath: join(__dirname, ".new-proposer-auth.json"),
+    }),
   ]);
+}
+
+/**
+ * A proposer the first submit's question is asked of (#783): none of their
+ * projects approved, none ever submitted here. The seeded student is
+ * neither, since the fixtures above give them a published project. Their
+ * projects are deleted and one draft made again on every run, so a run that
+ * clicked through the dialog cannot leave them already asked; the scan
+ * itself only opens the dialog and cancels.
+ */
+async function createNewProposerDraft(db: NodePgDatabase<typeof schema>) {
+  let [proposer] = await db
+    .select()
+    .from(schema.user)
+    .where(eq(schema.user.email, NEW_PROPOSER_EMAIL));
+  if (!proposer) {
+    [proposer] = await db
+      .insert(schema.user)
+      .values({
+        id: randomUUID(),
+        name: "A11y New Proposer",
+        email: NEW_PROPOSER_EMAIL,
+        emailVerified: true,
+        role: "user",
+      })
+      .returning();
+  }
+  await db
+    .delete(schema.projects)
+    .where(eq(schema.projects.proposerId, proposer.id));
+  const [draft] = await db
+    .insert(schema.projects)
+    .values({
+      title: "A11Y New Proposer Draft",
+      description: "A first draft, for the submit dialog's scan.",
+      status: "draft",
+      proposerId: proposer.id,
+    })
+    .returning();
+  return draft.id;
 }
 
 async function createFixtures(
@@ -429,6 +475,8 @@ async function createFixtures(
       .returning();
   }
 
+  const newProposerDraftId = await createNewProposerDraft(db);
+
   const bookmarkProjectIds = await createBookmarkProjects(
     db,
     owner,
@@ -444,6 +492,7 @@ async function createFixtures(
         bookmarkProjectIds,
         similarProjectId,
         draftProjectId: draftProject.id,
+        newProposerDraftId,
         itemId: item.id,
         categoryId: category.id,
         programId: program.id,

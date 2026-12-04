@@ -281,6 +281,13 @@ const CENSUS = new Map<string, { class: SeedClass; why: string }>([
     },
   ],
   [
+    "src/components/owner-project-actions.tsx: useState(NO_ANSWER)",
+    {
+      class: "D",
+      why: "a module constant; the submit dialog resets to it each time it opens",
+    },
+  ],
+  [
     "src/components/placement/results-tab.tsx: useState({at, open: NO_FOLDS})",
     {
       class: "D",

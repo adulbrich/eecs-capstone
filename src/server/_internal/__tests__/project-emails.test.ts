@@ -11,6 +11,12 @@ import { describe, expect, it, vi } from "vitest";
 // the module keeps the import harmless without weakening anything asserted
 // here. The database-backed paths are covered by the integration suite.
 vi.mock("#/db", () => ({ db: {} }));
+// Whether the proposer is new is one query (#783); the integration suite runs
+// it, and here a returning proposer keeps the notice as it always read.
+const readProposerStanding = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ hasSubmitted: true, isNew: false })
+);
+vi.mock("../proposer-standing", () => ({ readProposerStanding }));
 
 import type { NotificationConfig } from "#/lib/email/config";
 import {
@@ -39,6 +45,8 @@ const PROJECT = {
   id: "p1",
   proposerEmail: "alex@oregonstate.edu",
   proposerId: null,
+  referralDetail: null,
+  referralSource: null,
   title: "Robot arm",
 };
 
@@ -63,6 +71,43 @@ describe("notifyTransitionByEmail", () => {
     expect(to).toBe("review@oregonstate.edu");
     expect(email.subject).toBe("New project submitted: Robot arm");
     expect(email.text).toContain("https://app/projects/p1");
+    expect(email.text).not.toContain("New proposer");
+  });
+
+  it("tells staff a new proposer submitted, and how they heard about us", async () => {
+    readProposerStanding.mockResolvedValueOnce({
+      hasSubmitted: false,
+      isNew: true,
+    });
+    const send = vi.fn().mockResolvedValue(undefined);
+
+    await notifyTransitionByEmail(
+      {
+        actorId: STAFF,
+        comment: null,
+        project: {
+          ...PROJECT,
+          referralDetail: "Dana at the\nfair",
+          referralSource: "event",
+        },
+        sendEmail: true,
+        target: "submitted",
+      },
+      send,
+      CONFIG
+    );
+
+    expect(readProposerStanding).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ proposerEmail: "alex@oregonstate.edu" })
+    );
+    const [, email] = send.mock.calls[0] ?? [];
+    expect(email.text).toContain(
+      "New proposer: none of their projects has been approved yet."
+    );
+    expect(email.text).toContain(
+      "Heard about us from: An event (Dana at the fair)"
+    );
   });
 
   it("emails the proposer on approval and on changes requested", async () => {

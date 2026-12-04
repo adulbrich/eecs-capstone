@@ -20,6 +20,11 @@ describe("PrivacyPolicy", () => {
     expect(text).toContain("You can close your account.");
     expect(text).toContain('re-attributed to "Deleted user"');
     expect(text).toContain("institutional property records");
+    // account.integration.test.ts: closing an account clears the referral
+    // detail and keeps the answer (#783).
+    expect(text).toContain(
+      "the words you typed are removed and the answer you picked stays"
+    );
     expect(text).toContain(
       "a new account cannot be linked back to old projects"
     );

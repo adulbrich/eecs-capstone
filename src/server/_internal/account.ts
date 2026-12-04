@@ -13,6 +13,7 @@ import {
   programs,
   projectBookmarks,
   projectCollaborators,
+  projectEditLog,
   projects,
   session,
   user,
@@ -153,7 +154,10 @@ export async function getAccountDeletionPreviewForCurrentUser() {
  * structural: `claimProjectsForVerifiedUser` claims only rows whose
  * proposer is null, so an address registered again gets nothing back.
  * `proposer_email` is account information and goes; `contact_*` is project
- * content the person typed to publish and stays. `mentor_email` goes
+ * content the person typed to publish and stays. Of the referral pair
+ * (#783), the detail goes, since it is free text that may name a third
+ * party, and the answer stays: it is a choice from a list that names nobody,
+ * and analytics keeps counting it. `mentor_email` goes
  * wherever it matches, since the mentor link resolves by address at read
  * time and would otherwise keep a real address the policy promised away.
  *
@@ -208,8 +212,20 @@ export async function deleteAccountAs(
     }
     await tx
       .update(projects)
-      .set({ proposerEmail: null })
+      .set({ proposerEmail: null, referralDetail: null })
       .where(eq(projects.proposerId, viewer.id));
+    // And the detail's earlier values: a staff edit of the pair logs the
+    // text it replaced, which is the proposer's own words (#783).
+    await tx.execute(sql`
+      update ${projectEditLog}
+      set old_values = old_values - 'referralDetail',
+        new_values = new_values - 'referralDetail'
+      where 'referralDetail' = any(changed_fields)
+        and project_id in (
+          select ${projects.id} from ${projects}
+          where ${projects.proposerId} = ${viewer.id}
+        )
+    `);
     await tx
       .update(projects)
       .set({ mentorEmail: null })
