@@ -103,10 +103,15 @@ function ProposerDraft({
   const [studentProposed, setStudentProposed] = useState(
     proposer.studentProposed
   );
-  const [referral, setReferral] = useState<ReferralDraft>({
+  // Staff's edit of the pair, null until they touch it. Untouched, it shows
+  // the record, so an answer that arrives with the reread after another save
+  // shows up and is not sent back as a clear. The draft is keyed on the
+  // address alone, and a remount would throw away the other fields' edits.
+  const [referralEdit, setReferralEdit] = useState<ReferralDraft | null>(null);
+  const referral = referralEdit ?? {
     detail: proposer.referralDetail ?? "",
     source: proposer.referralSource,
-  });
+  };
   const referralSent = referralPayload(referral);
   const referralChanged =
     referralSent.source !== proposer.referralSource ||
@@ -139,6 +144,7 @@ function ProposerDraft({
       });
       setConfirmOpen(false);
       await onSaved();
+      setReferralEdit(null);
     });
   }
 
@@ -169,7 +175,7 @@ function ProposerDraft({
       </div>
       <ReferralFields
         idPrefix="staff-proposer"
-        onChange={setReferral}
+        onChange={setReferralEdit}
         value={referral}
       />
       <p className="text-muted-foreground text-xs">

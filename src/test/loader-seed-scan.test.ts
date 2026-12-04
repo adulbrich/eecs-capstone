@@ -323,13 +323,6 @@ const CENSUS = new Map<string, { class: SeedClass; why: string }>([
     },
   ],
   [
-    'src/components/staff-proposer-section.tsx: useState({detail: proposer.referralDetail ?? "", source: proposer.referralSource})',
-    {
-      class: "D",
-      why: "the proposer record the staff panel reads through `useQuery`, not loader data; its query never refetches under the draft",
-    },
-  ],
-  [
     "src/routes/_authed/admin/traffic.tsx: useState(defaultSort)",
     {
       class: "D",

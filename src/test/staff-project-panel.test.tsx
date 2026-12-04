@@ -875,6 +875,49 @@ describe("StaffProjectPanel new proposer (#783)", () => {
       })
     );
   });
+
+  it("follows an answer that arrived since the panel loaded, so the next Save keeps it", async () => {
+    // Loaded before the proposer answered; the reread after an unrelated
+    // save brings the answer. An untouched pair shows it and sends nothing.
+    const record = {
+      accountLinked: true,
+      accountName: "proposer@example.com",
+      email: "proposer@example.com",
+      studentProposed: false,
+    };
+    getProposerForEdit
+      .mockResolvedValueOnce({
+        ...record,
+        referralDetail: null,
+        referralSource: null,
+      })
+      .mockResolvedValue({
+        ...record,
+        referralDetail: "Dana",
+        referralSource: "colleague",
+        studentProposed: true,
+      });
+    renderPanel("submitted");
+    fireEvent.click(await screen.findByLabelText("Student proposed"));
+    fireEvent.click(screen.getByRole("button", { name: "Save proposer" }));
+    await waitFor(() => expect(getProposerForEdit).toHaveBeenCalledTimes(2));
+
+    const detail = (await screen.findByLabelText(
+      "Who or where? (optional)"
+    )) as HTMLInputElement;
+    expect(detail.value).toBe("Dana");
+    const save = screen.getByRole("button", {
+      name: "Save proposer",
+    }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+
+    fireEvent.click(screen.getByLabelText("Student proposed"));
+    fireEvent.click(save);
+    await waitFor(() => expect(updateProjectProposer).toHaveBeenCalledTimes(2));
+    expect(updateProjectProposer.mock.calls[1][0].data).not.toHaveProperty(
+      "referral"
+    );
+  });
 });
 
 describe("StaffProjectPanel mentor block", () => {
