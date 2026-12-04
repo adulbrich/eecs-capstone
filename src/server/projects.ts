@@ -2,12 +2,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { projectUrlSchema } from "#/lib/project-url";
 import { BATCH_TARGETS } from "#/lib/project-workflow";
+import { REFERRAL_DETAIL_MAX } from "#/lib/referral";
 import {
   TEAMS_SUPPORTED_MAX,
   TEAMS_SUPPORTED_MIN,
 } from "#/lib/teams-supported";
 import type { ProjectStatus } from "#/lib/vocabularies";
-import { PROJECT_STATUSES } from "#/lib/vocabularies";
+import { PROJECT_STATUSES, REFERRAL_SOURCES } from "#/lib/vocabularies";
 import { SEND_EMAIL_FIELD } from "./send-email-field";
 
 const projectInputSchema = z.object({
@@ -63,6 +64,18 @@ export type MentorshipInput = Omit<
   "sendEmail"
 >;
 
+/**
+ * How the proposer heard about EECS Capstone (#783): an answer from the list,
+ * or none, and an optional line saying who or where. The writer drops the
+ * line when there is no answer (`referralFields`).
+ */
+export const referralSchema = z.object({
+  source: z.enum(REFERRAL_SOURCES).nullable(),
+  detail: z.string().trim().max(REFERRAL_DETAIL_MAX).nullable(),
+});
+
+export type ReferralInput = z.infer<typeof referralSchema>;
+
 export const proposerSchema = z.object({
   id: z.string().uuid(),
   // The link key (ADR-0007). An address links or reassigns; an empty string
@@ -73,6 +86,10 @@ export const proposerSchema = z.object({
   // with the link rather than with mentorship (#336). Required, never
   // defaulted, or a stale client would silently clear it.
   studentProposed: z.boolean(),
+  // Optional, unlike the mark: absent means unchanged, so a staff tab loaded
+  // before the proposer answered saves the address without clearing the
+  // answer (#783).
+  referral: referralSchema.optional(),
   ...SEND_EMAIL_FIELD,
 });
 
@@ -110,6 +127,16 @@ const transitionInputSchema = z.object({
   id: z.string().uuid(),
   comment: z.string().max(2000).optional(),
   ...SEND_EMAIL_FIELD,
+});
+
+/**
+ * The submit's own schema rather than a wider `transitionInputSchema`, which
+ * staff transitions share (#783). The referral is optional: a tab loaded
+ * before the deploy submits without one, and the server ignores it from
+ * anyone the dialog should not have asked.
+ */
+const submitInputSchema = transitionInputSchema.extend({
+  referral: referralSchema.optional(),
 });
 
 const idOnlySchema = z.object({ id: z.string().uuid() });
@@ -165,7 +192,7 @@ export const updateProjectPrograms = createServerFn({ method: "POST" })
   });
 
 export const submitProject = createServerFn({ method: "POST" })
-  .validator((data: unknown) => transitionInputSchema.parse(data))
+  .validator((data: unknown) => submitInputSchema.parse(data))
   .handler(async ({ data }) => {
     const { performTransitionForCurrentUser } = await import(
       "./_internal/projects"
@@ -174,7 +201,8 @@ export const submitProject = createServerFn({ method: "POST" })
       data.id,
       "submitted",
       data.comment,
-      data.sendEmail
+      data.sendEmail,
+      data.referral
     );
   });
 

@@ -116,6 +116,10 @@ export function DeleteAccountDialog({
                   Contact details you typed into a project stay in that project.
                 </li>
                 <li>
+                  If you told us how you heard about EECS Capstone, the words
+                  you typed are removed and the answer you picked stays.
+                </li>
+                <li>
                   Records of inventory you borrowed stay, because they are
                   departmental property records.
                 </li>

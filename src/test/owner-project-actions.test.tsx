@@ -5,8 +5,9 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("#/server/projects", () => ({
   hardDeleteProject: vi.fn(),
@@ -30,24 +31,46 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
+import type { ProposerPrompt } from "#/components/owner-project-actions";
 import { OwnerProjectActions } from "#/components/owner-project-actions";
 import { submitProject } from "#/server/projects";
 
-afterEach(cleanup);
+// Radix Select and Dialog read a few DOM APIs jsdom omits. Same stub set as
+// admin-user-email-skip.test.tsx.
+beforeAll(() => {
+  Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn();
+  Element.prototype.setPointerCapture = vi.fn();
+  Element.prototype.releasePointerCapture = vi.fn();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.mocked(submitProject).mockReset();
+});
+
+const ID = "00000000-0000-0000-0000-000000000001";
 
 function renderBlock(
   status: string,
   changeRequest: string | null = null,
-  onChanged: () => Promise<void> = () => Promise.resolve()
+  onChanged: () => Promise<void> = () => Promise.resolve(),
+  proposerPrompt: ProposerPrompt | null = null
 ) {
   return render(
     <OwnerProjectActions
       changeRequest={changeRequest}
       onChanged={onChanged}
-      project={{ id: "00000000-0000-0000-0000-000000000001", status }}
+      project={{ id: ID, status }}
+      proposerPrompt={proposerPrompt}
     />
   );
 }
+
+const FIRST_SUBMIT: ProposerPrompt = {
+  asksReferral: true,
+  meetingAddress: null,
+};
 
 describe("OwnerProjectActions", () => {
   it("shows the staff note, an edit link and the resubmit button when sent back", () => {
@@ -108,5 +131,121 @@ describe("OwnerProjectActions", () => {
 
     releaseRefresh();
     await waitFor(() => expect(button.disabled).toBe(false));
+  });
+});
+
+describe("OwnerProjectActions, a new proposer's first submit (#783)", () => {
+  function submitDialog() {
+    return within(screen.getByRole("dialog", { name: "Submit for review?" }));
+  }
+
+  it("asks before submitting, and sends no answer as nulls", async () => {
+    vi.mocked(submitProject).mockResolvedValue({} as never);
+    renderBlock("draft", null, () => Promise.resolve(), FIRST_SUBMIT);
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+    const dialog = submitDialog();
+    expect(submitProject).not.toHaveBeenCalled();
+    expect(
+      dialog.getByText(
+        "Staff review it next. If you are a new project partner, we may contact you to set up a short meeting."
+      )
+    ).toBeTruthy();
+    expect(dialog.getByText("Only visible to staff.")).toBeTruthy();
+    // The line appears only once an answer is chosen.
+    expect(dialog.queryByLabelText("Who or where? (optional)")).toBeNull();
+
+    fireEvent.click(dialog.getByRole("button", { name: "Submit for review" }));
+    await waitFor(() =>
+      expect(submitProject).toHaveBeenCalledWith({
+        data: { id: ID, referral: { detail: null, source: null } },
+      })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("sends the chosen answer and its detail, and clearing the answer clears the detail", async () => {
+    vi.mocked(submitProject).mockResolvedValue({} as never);
+    renderBlock("draft", null, () => Promise.resolve(), FIRST_SUBMIT);
+    fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+
+    function choose(name: string) {
+      fireEvent.keyDown(
+        screen.getByRole("combobox", {
+          name: "How did you hear about EECS Capstone?",
+        }),
+        { key: "ArrowDown" }
+      );
+      fireEvent.click(screen.getByRole("option", { name }));
+    }
+
+    choose("An event");
+    fireEvent.change(screen.getByLabelText("Who or where? (optional)"), {
+      target: { value: "  Career fair  " },
+    });
+    choose("No answer");
+    expect(screen.queryByLabelText("Who or where? (optional)")).toBeNull();
+    choose("An event");
+    expect(
+      (screen.getByLabelText("Who or where? (optional)") as HTMLInputElement)
+        .value
+    ).toBe("");
+    fireEvent.change(screen.getByLabelText("Who or where? (optional)"), {
+      target: { value: "  Career fair  " },
+    });
+
+    fireEvent.click(
+      submitDialog().getByRole("button", { name: "Submit for review" })
+    );
+    await waitFor(() =>
+      expect(submitProject).toHaveBeenCalledWith({
+        data: { id: ID, referral: { detail: "Career fair", source: "event" } },
+      })
+    );
+  });
+
+  it("keeps a failed submit's error inside the open dialog", async () => {
+    vi.mocked(submitProject).mockRejectedValue(new Error("Server said no"));
+    renderBlock("draft", null, () => Promise.resolve(), FIRST_SUBMIT);
+    fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+    fireEvent.click(
+      submitDialog().getByRole("button", { name: "Submit for review" })
+    );
+    await waitFor(() =>
+      expect(submitDialog().getByText("Server said no")).toBeTruthy()
+    );
+  });
+
+  it("submits at once when the page says not to ask", async () => {
+    vi.mocked(submitProject).mockResolvedValue({} as never);
+    renderBlock("draft", null, () => Promise.resolve(), {
+      asksReferral: false,
+      meetingAddress: null,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit for review" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() =>
+      expect(submitProject).toHaveBeenCalledWith({ data: { id: ID } })
+    );
+  });
+
+  it("repeats the meeting line with the address while the project waits for review", () => {
+    renderBlock("submitted", null, () => Promise.resolve(), {
+      asksReferral: false,
+      meetingAddress: "dana@acme.example",
+    });
+    expect(
+      screen.getByText(
+        "Staff review it next. If you are a new project partner, we may contact you at dana@acme.example to set up a short meeting."
+      )
+    ).toBeTruthy();
+  });
+
+  it("shows no meeting line for a proposer who is not new", () => {
+    renderBlock("submitted", null, () => Promise.resolve(), {
+      asksReferral: false,
+      meetingAddress: null,
+    });
+    expect(screen.queryByText(/short meeting/u)).toBeNull();
   });
 });

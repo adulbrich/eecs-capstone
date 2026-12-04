@@ -30,8 +30,10 @@ export function PrivacyPolicy() {
         interests. It does not remove projects you proposed, which stay
         published and are re-attributed to "Deleted user", and it does not
         remove records of departmental equipment you borrowed, which are
-        institutional property records. Closing an account cannot be undone, and
-        a new account cannot be linked back to old projects.
+        institutional property records. If you told us how you heard about EECS
+        Capstone, the words you typed are removed and the answer you picked
+        stays, so staff can still count it. Closing an account cannot be undone,
+        and a new account cannot be linked back to old projects.
       </p>
       <p>
         <strong>Page views are counted, without cookies.</strong> When a public

@@ -43,7 +43,8 @@ import {
 } from "#/lib/project-visibility";
 import type { Viewer } from "#/lib/viewer";
 import { assertStaff, isStaff } from "#/lib/viewer";
-import type { ProjectStatus } from "#/lib/vocabularies";
+import type { ProjectStatus, ReferralSource } from "#/lib/vocabularies";
+import { REFERRAL_SOURCES } from "#/lib/vocabularies";
 import type { AdminProjectsFilter } from "../projects-queries";
 import { projectBookmarkCount } from "./bookmarks";
 import { projectCategoryRows } from "./categories";
@@ -60,6 +61,7 @@ import {
   sharesAProgramWith,
   withExcerpt,
 } from "./project-summary";
+import { asksReferral, readProposerStanding } from "./proposer-standing";
 
 /** How many similar projects a project page lists (#614). */
 const SIMILAR_PROJECTS_LIMIT = 5;
@@ -416,6 +418,8 @@ export async function getProjectAs(viewer: Viewer, data: { id: string }) {
       categories: [],
       bookmarkCount: null,
       canEdit: false,
+      proposerIsNew: null,
+      proposerPrompt: null,
       viewerIsStaff: false,
       viewerIsOwner: false,
     };
@@ -466,6 +470,15 @@ export async function getProjectAs(viewer: Viewer, data: { id: string }) {
   // canEditProject allowed it, so the page hid an edit button for a write the
   // server would have accepted.
   const canEdit = canEditProject(project, viewer);
+  // Where the proposer stands (#783), read only for the viewer it answers, so
+  // a public read runs no query for it. Staff learn whether the proposer is
+  // new; the proposer who is not staff learns only whether to be asked and
+  // whether to see the meeting note, never the word "new".
+  const askingOwner = viewerIsOwner && !viewerIsStaff;
+  const standing =
+    viewerIsStaff || askingOwner
+      ? await readProposerStanding(db, project)
+      : null;
 
   return {
     project: detail,
@@ -479,6 +492,20 @@ export async function getProjectAs(viewer: Viewer, data: { id: string }) {
     // bookmarked stays private to them.
     bookmarkCount: await projectBookmarkCount(data.id),
     canEdit,
+    /** Staff only, null for everyone else and for a project with nobody on file. */
+    proposerIsNew: viewerIsStaff ? (standing?.isNew ?? null) : null,
+    /** The proposer who is not staff only; null for everyone else. */
+    proposerPrompt: askingOwner
+      ? {
+          asksReferral: asksReferral(standing),
+          // The note under "Your actions" while a new proposer's project
+          // waits for review, with the address staff would write to.
+          meetingAddress:
+            standing?.isNew && project.status === "submitted"
+              ? standing.address
+              : null,
+        }
+      : null,
     viewerIsStaff,
     viewerIsOwner,
   };
@@ -576,8 +603,23 @@ export interface ProposerForEdit {
   accountLinked: boolean;
   accountName: string | null;
   email: string;
+  /**
+   * How the proposer heard about us (#783), saved with the link. The pair
+   * and not the New proposer flag: this read never refetches on its own, so
+   * a flag here would outlive an approval until a reload. The badge reads
+   * the page's flag instead.
+   */
+  referralDetail: string | null;
+  referralSource: ReferralSource | null;
   /** Saved with the link (#336): the Proposer section's checkbox reads it from here. */
   studentProposed: boolean;
+}
+
+/** A stored answer the list no longer names reads as none, so Save can clear it. */
+function knownReferralSource(value: string | null): ReferralSource | null {
+  return (REFERRAL_SOURCES as readonly (string | null)[]).includes(value)
+    ? (value as ReferralSource)
+    : null;
 }
 
 export async function getProposerForEditAs(
@@ -589,6 +631,8 @@ export async function getProposerForEditAs(
     .select({
       proposerId: projects.proposerId,
       proposerEmail: projects.proposerEmail,
+      referralDetail: projects.referralDetail,
+      referralSource: projects.referralSource,
       studentProposed: projects.studentProposed,
     })
     .from(projects)
@@ -598,9 +642,15 @@ export async function getProposerForEditAs(
       accountLinked: false,
       accountName: null,
       email: "",
+      referralDetail: null,
+      referralSource: null,
       studentProposed: false,
     };
   }
+  const referral = {
+    referralDetail: project.referralDetail,
+    referralSource: knownReferralSource(project.referralSource),
+  };
   // proposerId is canonical: when the project is linked to an account, prefill
   // that account's current email so an untouched staff save re-resolves to the
   // same proposer. Fall back to the stored email only when no account is linked.
@@ -614,6 +664,7 @@ export async function getProposerForEditAs(
         accountLinked: true,
         accountName: account.name ?? null,
         email: account.email,
+        ...referral,
         studentProposed: project.studentProposed,
       };
     }
@@ -622,6 +673,7 @@ export async function getProposerForEditAs(
     accountLinked: false,
     accountName: null,
     email: project.proposerEmail ?? "",
+    ...referral,
     studentProposed: project.studentProposed,
   };
 }

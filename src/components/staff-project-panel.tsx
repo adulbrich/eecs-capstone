@@ -112,10 +112,18 @@ function dialogDescription(pending: PendingTransition | null): string {
 export function StaffProjectPanel({
   project,
   onChanged,
+  proposerIsNew,
   viewerIsOwner,
 }: {
   project: Project;
   onChanged: () => Promise<void>;
+  /**
+   * Whether none of the proposer's projects has been approved (#783), from
+   * the page's loader. The loader reruns after every transition and proposer
+   * save, so an approval or a reassignment takes the badge away without a
+   * reload, which a copy on the proposer query would not.
+   */
+  proposerIsNew: boolean | null;
   /** Staff deleting their own draft: no email goes out, so no skip is offered. */
   viewerIsOwner: boolean;
 }) {
@@ -466,6 +474,7 @@ export function StaffProjectPanel({
         onSaved={onProposerSaved}
         projectId={project.id}
         proposer={proposer}
+        proposerIsNew={proposerIsNew}
       />
 
       <StaffMentorshipSection onChanged={onChanged} projectId={project.id} />

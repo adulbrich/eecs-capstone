@@ -17,17 +17,20 @@ import { requireUser } from "#/lib/_internal/auth-guards";
 import { bookmarksPer } from "#/lib/analytics-copy";
 import { comparisonPeriods } from "#/lib/day-range";
 import { PROJECT_STATUSES_IN_DISPLAY_ORDER } from "#/lib/project-workflow";
+import { REFERRAL_NOT_ANSWERED } from "#/lib/referral";
 import type { Viewer } from "#/lib/viewer";
 import { assertStaff, isAdmin } from "#/lib/viewer";
 import {
   INVENTORY_ITEM_STATUSES,
   INVENTORY_REQUEST_ITEM_STATUSES,
+  REFERRAL_SOURCES,
   USER_ROLES,
 } from "#/lib/vocabularies";
 import type { AnalyticsInput } from "../analytics";
 import { countPendingRequests, countRows, countSubmitted } from "./admin";
 import { bookmarksPerProject } from "./bookmarks";
 import { projectProgramCount, runsInProgram } from "./project-summary";
+import { ACCEPTED_STATUSES } from "./proposer-standing";
 
 export interface Flow {
   current: number;
@@ -91,6 +94,13 @@ export interface AnalyticsView {
   };
   flows: {
     inventoryRequests: Flow;
+    /**
+     * People whose first submit in this app falls in the range and who were
+     * new proposers at that moment, once each, by the earliest answer on any
+     * of their projects, with "not answered" as its own row (#783). Global,
+     * and for the range alone, with no previous period.
+     */
+    newProposersByReferral: Bucket[];
     /** Admin only; null for an instructor. */
     newUsers: Flow | null;
     published: Flow;
@@ -502,6 +512,57 @@ async function requestsIn(start: Date, end: Date): Promise<number> {
   return row?.n ?? 0;
 }
 
+const acceptedList = sql.join(
+  ACCEPTED_STATUSES.map((s) => sql`${s}`),
+  sql`, `
+);
+
+/**
+ * How new proposers heard about EECS Capstone (#783). A person is the linked
+ * account's address, else the stored address, the partition
+ * `readProposerStanding` reads one person of. They count when their first
+ * move into submitted lands in the range and none of their projects had
+ * been accepted before it; a project accepted with no history row (an
+ * import) counts as accepted before, so imports drop out, and they were
+ * never submitted here anyway. Soft-deleted projects count, unlike
+ * `transitionsIn`, because this counts people rather than submissions. Their
+ * answer is the first one given, ordered by each project's first submit.
+ */
+async function newProposersByReferral(start: Date, end: Date) {
+  const result = await db.execute<{ key: string; count: number }>(sql`
+    with proj as (
+      select p.id, p.status, p.referral_source, p.created_at,
+        coalesce(lower(u.email), p.proposer_email) as who,
+        (
+          select min(h.created_at) from ${projectStatusHistory} h
+          where h.project_id = p.id and h.new_status = 'submitted'
+        ) as submitted_at,
+        (
+          select min(h.created_at) from ${projectStatusHistory} h
+          where h.project_id = p.id and h.new_status in (${acceptedList})
+        ) as accepted_at
+      from ${projects} p left join ${user} u on u.id = p.proposer_id
+    ),
+    person as (
+      select who,
+        min(submitted_at) as first_submit,
+        min(accepted_at) as first_accept,
+        bool_or(status in (${acceptedList}) and accepted_at is null)
+          as accepted_without_history,
+        (array_agg(referral_source order by coalesce(submitted_at, created_at), id)
+          filter (where referral_source is not null))[1] as source
+      from proj where who is not null group by who
+    )
+    select coalesce(source, ${REFERRAL_NOT_ANSWERED}) as key, count(*)::int as count
+    from person
+    where first_submit >= ${start} and first_submit < ${end}
+      and not accepted_without_history
+      and (first_accept is null or first_accept > first_submit)
+    group by 1
+  `);
+  return fill([...REFERRAL_SOURCES, REFERRAL_NOT_ANSWERED], result.rows);
+}
+
 async function flow(
   run: (start: Date, end: Date) => Promise<number>,
   p: ReturnType<typeof periods>
@@ -625,6 +686,7 @@ export async function getAnalyticsAs(
     newUsers,
     groups,
     demand,
+    referrals,
   ] = await Promise.all([
     programId
       ? db
@@ -648,6 +710,7 @@ export async function getAnalyticsAs(
     viewerIsAdmin ? flow(usersIn, p) : Promise.resolve(null),
     breakdowns(programId, viewerIsAdmin),
     bookmarkDemand(programId),
+    newProposersByReferral(p.start, p.end),
   ]);
 
   return {
@@ -668,6 +731,7 @@ export async function getAnalyticsAs(
       submitted,
       published,
       inventoryRequests: inventory,
+      newProposersByReferral: referrals,
       newUsers,
     },
     breakdowns: groups,

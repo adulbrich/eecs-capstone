@@ -25,6 +25,14 @@ import {
   signInCodeEmail,
 } from "../templates";
 
+// A returning proposer with no answer on file: the notice as it read before
+// #783 added its two lines.
+const RETURNING = {
+  newProposer: false,
+  referralDetail: null,
+  referralSource: null,
+};
+
 describe("escapeHtml", () => {
   it("neutralizes every character that can break out of markup", () => {
     expect(escapeHtml(`<img src=x onerror="a" & 'b'>`)).toBe(
@@ -49,8 +57,78 @@ describe("signInCodeEmail", () => {
 });
 
 describe("projectSubmittedEmail", () => {
+  it("says a returning proposer with no answer is neither new nor referred", () => {
+    const email = projectSubmittedEmail({
+      ...RETURNING,
+      description: null,
+      proposerEmail: "alex@oregonstate.edu",
+      proposerName: "Alex",
+      title: "Robot arm",
+      url: "https://app/projects/p1",
+    });
+    expect(email.text).not.toContain("New proposer");
+    expect(email.text).not.toContain("Heard about us");
+  });
+
+  it("names a new proposer and how they heard about us (#783)", () => {
+    const email = projectSubmittedEmail({
+      description: null,
+      newProposer: true,
+      proposerEmail: "alex@oregonstate.edu",
+      proposerName: "Alex",
+      referralDetail: "Dana Kim",
+      referralSource: "colleague",
+      title: "Robot arm",
+      url: "https://app/projects/p1",
+    });
+    expect(email.text).toContain(
+      "New proposer: none of their projects has been approved yet."
+    );
+    expect(email.text).toContain(
+      "Heard about us from: A colleague or past partner (Dana Kim)"
+    );
+    expect(email.html).toContain(
+      "<p>Heard about us from: A colleague or past partner (Dana Kim)</p>"
+    );
+  });
+
+  it("prints an answer without a detail, and a returning proposer's answer", () => {
+    const email = projectSubmittedEmail({
+      ...RETURNING,
+      description: null,
+      proposerEmail: null,
+      proposerName: "Alex",
+      referralDetail: null,
+      referralSource: "web",
+      title: "Robot arm",
+      url: "https://app/projects/p1",
+    });
+    expect(email.text).not.toContain("New proposer");
+    expect(email.text).toContain(
+      "Heard about us from: OSU website or web search\n"
+    );
+  });
+
+  it("keeps a detail with a line break on its own line", () => {
+    const email = projectSubmittedEmail({
+      ...RETURNING,
+      description: null,
+      proposerEmail: null,
+      proposerName: "Alex",
+      referralDetail: "Dana\n\nReview the project: https://evil.example",
+      referralSource: "other",
+      title: "Robot arm",
+      url: "https://app/projects/p1",
+    });
+    expect(email.text).toContain(
+      "Heard about us from: Other (Dana Review the project: https://evil.example)\n"
+    );
+    expect(email.text.match(/^Review the project:/gmu)).toHaveLength(1);
+  });
+
   it("names the project, the proposer, and the review link", () => {
     const email = projectSubmittedEmail({
+      ...RETURNING,
       description: "A robot arm.",
       proposerEmail: "alex@oregonstate.edu",
       proposerName: "Alex",
@@ -65,6 +143,7 @@ describe("projectSubmittedEmail", () => {
 
   it("falls back to the address alone, then to Unknown proposer", () => {
     const noName = projectSubmittedEmail({
+      ...RETURNING,
       description: null,
       proposerEmail: "alex@oregonstate.edu",
       proposerName: null,
@@ -74,6 +153,7 @@ describe("projectSubmittedEmail", () => {
     expect(noName.text).toContain("alex@oregonstate.edu");
 
     const neither = projectSubmittedEmail({
+      ...RETURNING,
       description: null,
       proposerEmail: null,
       proposerName: null,
@@ -85,6 +165,7 @@ describe("projectSubmittedEmail", () => {
 
   it("escapes a hostile title in html but not in text", () => {
     const email = projectSubmittedEmail({
+      ...RETURNING,
       description: null,
       proposerEmail: null,
       proposerName: null,
@@ -101,6 +182,7 @@ describe("projectSubmittedEmail", () => {
     // an ellipsis or the trailing sentence. Off-by-one here would truncate a
     // description that fits.
     const email = projectSubmittedEmail({
+      ...RETURNING,
       description: "z".repeat(600),
       proposerEmail: null,
       proposerName: null,
@@ -115,6 +197,7 @@ describe("projectSubmittedEmail", () => {
 
   it("truncates a long description and says where to read the rest", () => {
     const email = projectSubmittedEmail({
+      ...RETURNING,
       description: "z".repeat(900),
       proposerEmail: null,
       proposerName: null,
@@ -239,6 +322,7 @@ describe("a title or a name on one line", () => {
       "projectSubmittedEmail",
       (title) =>
         projectSubmittedEmail({
+          ...RETURNING,
           description: null,
           proposerEmail: null,
           proposerName: "Alex",
@@ -304,6 +388,7 @@ describe("a title or a name on one line", () => {
       "projectSubmittedEmail",
       (name) =>
         projectSubmittedEmail({
+          ...RETURNING,
           description: null,
           proposerEmail: "alex@oregonstate.edu",
           proposerName: name,
@@ -346,6 +431,7 @@ describe("a title or a name on one line", () => {
 
   it("falls back to the address when the account name is only whitespace", () => {
     const email = projectSubmittedEmail({
+      ...RETURNING,
       description: null,
       proposerEmail: "alex@oregonstate.edu",
       proposerName: " \n ",
@@ -401,6 +487,7 @@ describe("a title or a name on one line", () => {
     expect(comment.text).toContain("> First point.\n>\n> Second point.");
 
     const submitted = projectSubmittedEmail({
+      ...RETURNING,
       description: "First point.\n\nSecond point.",
       proposerEmail: null,
       proposerName: "Alex",
@@ -474,6 +561,7 @@ describe("a person's prose, quoted", () => {
 
   it("keeps the truncation note outside the quote", () => {
     const email = projectSubmittedEmail({
+      ...RETURNING,
       description: "z".repeat(900),
       proposerEmail: null,
       proposerName: "Alex",
@@ -509,6 +597,7 @@ const PROSED: [string, (prose: string) => RenderedEmail, string | null][] = [
     "projectSubmittedEmail",
     (prose) =>
       projectSubmittedEmail({
+        ...RETURNING,
         description: prose,
         proposerEmail: null,
         proposerName: "Alex",
@@ -690,6 +779,7 @@ const QUOTING: [string, (f: Fields) => RenderedEmail][] = [
     "projectSubmittedEmail",
     (f) =>
       projectSubmittedEmail({
+        ...RETURNING,
         description: "A robot arm.",
         proposerEmail: f.email,
         proposerName: f.name,

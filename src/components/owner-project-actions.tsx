@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { newProposerMeetingLine } from "#/lib/referral";
 import { useAction } from "#/lib/use-action";
 import {
   hardDeleteProject,
@@ -6,14 +8,36 @@ import {
   submitProject,
 } from "#/server/projects";
 import { ConfirmDialog } from "./confirm-dialog";
+import type { ReferralDraft } from "./referral-fields";
+import { ReferralFields, referralPayload } from "./referral-fields";
 import { SectionHeading } from "./section-heading";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog";
 import { FieldError } from "./ui/field";
 
 interface Project {
   id: string;
   status: string;
+}
+
+/**
+ * What the page knows about the viewer as a proposer (#783), from
+ * `getProjectAs`. Whether the first submit asks how they heard about us, and
+ * the address the meeting note names while a new proposer's project waits
+ * for review, or null when there is no note.
+ */
+export interface ProposerPrompt {
+  asksReferral: boolean;
+  meetingAddress: string | null;
 }
 
 interface Props {
@@ -26,14 +50,22 @@ interface Props {
   changeRequest: string | null;
   onChanged: () => Promise<void>;
   project: Project;
+  proposerPrompt: ProposerPrompt | null;
 }
+
+const NO_ANSWER: ReferralDraft = { detail: "", source: null };
 
 export function OwnerProjectActions({
   changeRequest,
   project,
   onChanged,
+  proposerPrompt,
 }: Props) {
-  const { busy, error, run } = useAction({ fallback: "Save failed" });
+  const { busy, error, run, setError } = useAction({
+    fallback: "Save failed",
+  });
+  const [asking, setAsking] = useState(false);
+  const [referral, setReferral] = useState<ReferralDraft>(NO_ANSWER);
 
   function runTransition(action: "submit" | "withdraw") {
     void run(async () => {
@@ -44,6 +76,31 @@ export function OwnerProjectActions({
       }
       await onChanged();
     });
+  }
+
+  // A new proposer's first submit goes through the dialog, which asks once
+  // how they heard about us; every other submit and every resubmit does not
+  // (#783). The server rechecks, so a stale page asking twice stores nothing.
+  function startSubmit() {
+    if (proposerPrompt?.asksReferral) {
+      setError(null);
+      setReferral(NO_ANSWER);
+      setAsking(true);
+      return;
+    }
+    runTransition("submit");
+  }
+
+  async function submitWithReferral() {
+    const done = await run(async () => {
+      await submitProject({
+        data: { id: project.id, referral: referralPayload(referral) },
+      });
+      await onChanged();
+    });
+    if (done) {
+      setAsking(false);
+    }
   }
 
   // No try/catch and no busy of its own: ConfirmDialog owns the flight and
@@ -83,6 +140,10 @@ export function OwnerProjectActions({
   }
 
   const sentBack = project.status === "changes_requested";
+  const meetingAddress =
+    project.status === "submitted"
+      ? (proposerPrompt?.meetingAddress ?? null)
+      : null;
 
   return (
     <Card asChild className="bg-secondary mt-6 p-4">
@@ -108,6 +169,11 @@ export function OwnerProjectActions({
             )}
           </div>
         )}
+        {meetingAddress && (
+          <p className="text-muted-foreground mt-2 text-sm">
+            {newProposerMeetingLine(meetingAddress)}
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
           {sentBack && (
             <Button asChild size="sm" variant="outline">
@@ -123,7 +189,9 @@ export function OwnerProjectActions({
             <Button
               disabled={busy}
               key={b.id}
-              onClick={() => runTransition(b.id)}
+              onClick={() =>
+                b.id === "submit" ? startSubmit() : runTransition(b.id)
+              }
               size="sm"
               type="button"
               variant={b.variant ?? "outline"}
@@ -148,7 +216,52 @@ export function OwnerProjectActions({
             </ConfirmDialog>
           )}
         </div>
-        <FieldError message={error} />
+        {!asking && <FieldError message={error} />}
+        <Dialog
+          onOpenChange={(open) => {
+            if (!(open || busy)) {
+              setAsking(false);
+            }
+          }}
+          open={asking}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Submit for review?</DialogTitle>
+              <DialogDescription>
+                {newProposerMeetingLine(null)}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              <ReferralFields
+                idPrefix="submit"
+                onChange={setReferral}
+                value={referral}
+              />
+              <p className="text-muted-foreground text-xs">
+                Only visible to staff.
+              </p>
+              <FieldError message={error} />
+            </DialogBody>
+            <DialogFooter>
+              <Button
+                disabled={busy}
+                onClick={() => setAsking(false)}
+                type="button"
+                variant="outline"
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => void submitWithReferral()}
+                type="button"
+              >
+                {busy ? "Submitting..." : "Submit for review"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </section>
     </Card>
   );
