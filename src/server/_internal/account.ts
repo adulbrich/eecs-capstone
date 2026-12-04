@@ -13,6 +13,7 @@ import {
   programs,
   projectBookmarks,
   projectCollaborators,
+  projectEditLog,
   projects,
   session,
   user,
@@ -213,6 +214,18 @@ export async function deleteAccountAs(
       .update(projects)
       .set({ proposerEmail: null, referralDetail: null })
       .where(eq(projects.proposerId, viewer.id));
+    // And the detail's earlier values: a staff edit of the pair logs the
+    // text it replaced, which is the proposer's own words (#783).
+    await tx.execute(sql`
+      update ${projectEditLog}
+      set old_values = old_values - 'referralDetail',
+        new_values = new_values - 'referralDetail'
+      where 'referralDetail' = any(changed_fields)
+        and project_id in (
+          select ${projects.id} from ${projects}
+          where ${projects.proposerId} = ${viewer.id}
+        )
+    `);
     await tx
       .update(projects)
       .set({ mentorEmail: null })
