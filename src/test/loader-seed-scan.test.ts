@@ -281,6 +281,13 @@ const CENSUS = new Map<string, { class: SeedClass; why: string }>([
     },
   ],
   [
+    "src/components/owner-project-actions.tsx: useState(NO_ANSWER)",
+    {
+      class: "D",
+      why: "a module constant; the submit dialog resets to it each time it opens",
+    },
+  ],
+  [
     "src/components/placement/results-tab.tsx: useState({at, open: NO_FOLDS})",
     {
       class: "D",
@@ -310,6 +317,13 @@ const CENSUS = new Map<string, { class: SeedClass; why: string }>([
   ],
   [
     "src/components/staff-proposer-section.tsx: useState(proposer.studentProposed)",
+    {
+      class: "D",
+      why: "the proposer record the staff panel reads through `useQuery`, not loader data; its query never refetches under the draft",
+    },
+  ],
+  [
+    'src/components/staff-proposer-section.tsx: useState({detail: proposer.referralDetail ?? "", source: proposer.referralSource})',
     {
       class: "D",
       why: "the proposer record the staff panel reads through `useQuery`, not loader data; its query never refetches under the draft",
