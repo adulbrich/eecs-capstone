@@ -918,6 +918,39 @@ describe("StaffProjectPanel new proposer (#783)", () => {
       "referral"
     );
   });
+
+  it("keeps an answer typed while a save was in flight", async () => {
+    getProposerForEdit.mockResolvedValue({
+      accountLinked: true,
+      accountName: "proposer@example.com",
+      email: "proposer@example.com",
+      referralDetail: null,
+      referralSource: null,
+      studentProposed: false,
+    });
+    let land: () => void = () => undefined;
+    updateProjectProposer.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        land = resolve;
+      })
+    );
+    renderPanel("submitted");
+    fireEvent.click(await screen.findByLabelText("Student proposed"));
+    fireEvent.click(screen.getByRole("button", { name: "Save proposer" }));
+    chooseReferral("An event");
+    land();
+    await waitFor(() => expect(getProposerForEdit).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Save proposer",
+          }) as HTMLButtonElement
+        ).disabled
+      ).toBe(false)
+    );
+    expect(screen.getByLabelText("Who or where? (optional)")).toBeTruthy();
+  });
 });
 
 describe("StaffProjectPanel mentor block", () => {

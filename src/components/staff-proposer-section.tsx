@@ -131,6 +131,7 @@ function ProposerDraft({
   const announces = trimmed !== "" && trimmed.toLowerCase() !== proposer.email;
 
   function save(sendEmail: boolean) {
+    const sent = referralEdit;
     return run(async () => {
       await updateProjectProposer({
         data: {
@@ -144,7 +145,8 @@ function ProposerDraft({
       });
       setConfirmOpen(false);
       await onSaved();
-      setReferralEdit(null);
+      // Only the edit this save sent: one typed while it was in flight stays.
+      setReferralEdit((current) => (current === sent ? null : current));
     });
   }
 
