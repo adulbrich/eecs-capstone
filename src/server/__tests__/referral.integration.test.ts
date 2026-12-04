@@ -540,6 +540,19 @@ describe("analytics: how new proposers heard about us (#783)", () => {
     const view = await getAnalyticsAs(admin, RANGE);
     expect(counts(view.flows.newProposersByReferral)).toEqual({ web: 1 });
   });
+
+  it("keeps an import's proposer out once staff archive the import after their first submit", async () => {
+    // The archive is the import's first history row, written after the
+    // submit; the import was accepted long before it.
+    const admin = await makeUser("an3-admin", "admin");
+    const owner = await makeUser("an3");
+    const legacy = await imported("published", { proposerId: owner.id });
+    const { id } = await createProjectAs(owner, draft());
+    await performTransitionAs(owner, id, "submitted");
+    await performTransitionAs(admin, legacy, "archived");
+    const view = await getAnalyticsAs(admin, RANGE);
+    expect(counts(view.flows.newProposersByReferral)).toEqual({});
+  });
 });
 
 describe("history rows the badge reads (#783)", () => {

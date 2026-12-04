@@ -615,7 +615,11 @@ export interface ProposerForEdit {
   studentProposed: boolean;
 }
 
-/** A stored answer the list no longer names reads as none, so Save can clear it. */
+/**
+ * A stored answer the list no longer names reads as none, so the Select has
+ * a value it can show. Save then sees no change and keeps the stored one:
+ * retiring an answer is a migration that maps its rows, not this.
+ */
 function knownReferralSource(value: string | null): ReferralSource | null {
   return (REFERRAL_SOURCES as readonly (string | null)[]).includes(value)
     ? (value as ReferralSource)

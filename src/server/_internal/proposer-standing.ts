@@ -20,7 +20,8 @@ export const ACCEPTED_STATUSES = [
   "archived",
 ] as const satisfies readonly ProjectStatus[];
 
-const acceptedList = sql.join(
+/** `ACCEPTED_STATUSES` as a SQL list, for an `in (...)`. */
+export const acceptedList = sql.join(
   ACCEPTED_STATUSES.map((s) => sql`${s}`),
   sql`, `
 );

@@ -30,7 +30,7 @@ import type { AnalyticsInput } from "../analytics";
 import { countPendingRequests, countRows, countSubmitted } from "./admin";
 import { bookmarksPerProject } from "./bookmarks";
 import { projectProgramCount, runsInProgram } from "./project-summary";
-import { ACCEPTED_STATUSES } from "./proposer-standing";
+import { acceptedList } from "./proposer-standing";
 
 export interface Flow {
   current: number;
@@ -512,11 +512,6 @@ async function requestsIn(start: Date, end: Date): Promise<number> {
   return row?.n ?? 0;
 }
 
-const acceptedList = sql.join(
-  ACCEPTED_STATUSES.map((s) => sql`${s}`),
-  sql`, `
-);
-
 /**
  * How new proposers heard about EECS Capstone (#783). A person is the linked
  * account's address, else the stored address, the partition
@@ -524,7 +519,10 @@ const acceptedList = sql.join(
  * move into submitted lands in the range and none of their projects had
  * been accepted before it; a project accepted with no history row (an
  * import) counts as accepted before, so imports drop out, and they were
- * never submitted here anyway. Soft-deleted projects count, unlike
+ * never submitted here anyway. So does one whose first recorded move out of
+ * an accepted status is no later than its first move into one: an import
+ * staff archived or sent back after go-live was accepted before history
+ * began, not at that row. Soft-deleted projects count, unlike
  * `transitionsIn`, because this counts people rather than submissions. Their
  * answer is the first one given, ordered by each project's first submit.
  */
@@ -538,8 +536,17 @@ async function newProposersByReferral(start: Date, end: Date) {
           where h.project_id = p.id and h.new_status = 'submitted'
         ) as submitted_at,
         (
-          select min(h.created_at) from ${projectStatusHistory} h
-          where h.project_id = p.id and h.new_status in (${acceptedList})
+          select case
+            when min(h.created_at) filter (where h.old_status in (${acceptedList}))
+              <= min(h.created_at) filter (where h.new_status in (${acceptedList}))
+              or (
+                bool_or(h.old_status in (${acceptedList}))
+                and not bool_or(h.new_status in (${acceptedList}))
+              )
+            then '-infinity'::timestamptz
+            else min(h.created_at) filter (where h.new_status in (${acceptedList}))
+          end
+          from ${projectStatusHistory} h where h.project_id = p.id
         ) as accepted_at
       from ${projects} p left join ${user} u on u.id = p.proposer_id
     ),
