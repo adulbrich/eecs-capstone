@@ -13,6 +13,8 @@ describe("ProposerSummary", () => {
           accountLinked: true,
           accountName: "Jane Doe",
           email: "jane@oregonstate.edu",
+          referralDetail: null,
+          referralSource: null,
           studentProposed: false,
         }}
       />
@@ -32,6 +34,8 @@ describe("ProposerSummary", () => {
           accountLinked: false,
           accountName: null,
           email: "jane@x.com",
+          referralDetail: null,
+          referralSource: null,
           studentProposed: false,
         }}
       />
@@ -48,6 +52,8 @@ describe("ProposerSummary", () => {
           accountLinked: false,
           accountName: null,
           email: "",
+          referralDetail: null,
+          referralSource: null,
           studentProposed: false,
         }}
       />

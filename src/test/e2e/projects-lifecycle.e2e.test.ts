@@ -1,12 +1,17 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { waitForHydration } from "../shared/playwright";
-import { ADMIN_AUTH, OTHER_AUTH, USER_AUTH } from "./constants";
+import { eq } from "drizzle-orm";
+import * as schema from "../../db/schema";
+import { saveStorageState, waitForHydration } from "../shared/playwright";
+import { ADMIN_AUTH, BASE_URL, OTHER_AUTH, USER_AUTH } from "./constants";
 import {
   createFixtureProject,
+  fixtureEmail,
   fixtureName,
   openDb,
   userIdByEmail,
+  withDb,
 } from "./fixtures";
 
 /**
@@ -86,6 +91,100 @@ test.describe("project owner withdraw and delete", () => {
       await otherContext.close();
     }
   });
+});
+
+/**
+ * A new proposer is asked once, on their first submit, how they heard about
+ * EECS Capstone (#783). An account of its own, created for the attempt and
+ * swept by its prefix, because the seeded user is made a returning proposer
+ * for the run (global setup) and any account that submits stops being asked.
+ */
+test.describe("a new proposer's first submit", () => {
+  for (const width of [1280, 375]) {
+    test(`asks how they heard about us once, at ${width}px`, async ({
+      browser,
+    }, testInfo) => {
+      const email = fixtureEmail();
+      const title = fixtureName("Project");
+      const projectId = await withDb(async (db) => {
+        const userId = randomUUID();
+        await db.insert(schema.user).values({
+          id: userId,
+          name: "New Proposer",
+          email,
+          emailVerified: true,
+          role: "user",
+        });
+        const { id } = await createFixtureProject(db, {
+          title,
+          proposerId: userId,
+        });
+        return id;
+      });
+      const storageState = testInfo.outputPath("new-proposer-auth.json");
+      await saveStorageState({
+        baseURL: BASE_URL,
+        email,
+        outputPath: storageState,
+      });
+
+      const context = await browser.newContext({
+        storageState,
+        viewport: { width, height: 900 },
+      });
+      try {
+        const page = await context.newPage();
+        await page.goto(`/projects/${projectId}`);
+        await waitForHydration(page);
+
+        await page.getByRole("button", { name: "Submit for review" }).click();
+        const dialog = page.getByRole("dialog", { name: "Submit for review?" });
+        await expect(dialog.getByText("Only visible to staff.")).toBeVisible();
+        await expect(dialog.getByLabel("Who or where? (optional)")).toHaveCount(
+          0
+        );
+        await dialog
+          .getByRole("combobox", {
+            name: "How did you hear about EECS Capstone?",
+          })
+          .click();
+        await page.getByRole("option", { name: "An event" }).click();
+        await dialog.getByLabel("Who or where? (optional)").fill("Career fair");
+        await dialog.getByRole("button", { name: "Submit for review" }).click();
+
+        await expect(
+          page.getByRole("button", { name: "Withdraw to draft" })
+        ).toBeVisible();
+        await expect(dialog).toHaveCount(0);
+        // The meeting note, with the address staff would write to.
+        await expect(
+          page.getByText(`we may contact you at ${email}`, { exact: false })
+        ).toBeVisible();
+
+        const stored = await withDb(async (db) => {
+          const [row] = await db
+            .select({
+              detail: schema.projects.referralDetail,
+              source: schema.projects.referralSource,
+            })
+            .from(schema.projects)
+            .where(eq(schema.projects.id, projectId));
+          return row;
+        });
+        expect(stored).toEqual({ detail: "Career fair", source: "event" });
+
+        // Withdrawn and submitted again: asked once, so no dialog.
+        await page.getByRole("button", { name: "Withdraw to draft" }).click();
+        await page.getByRole("button", { name: "Submit for review" }).click();
+        await expect(
+          page.getByRole("button", { name: "Withdraw to draft" })
+        ).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+      } finally {
+        await context.close();
+      }
+    });
+  }
 });
 
 test.describe("project archive and restore", () => {

@@ -245,9 +245,24 @@ _Avoid_: review inbox (its old name), admin email, notifications address
 **Proposer email**:
 The address a project was proposed for, kept so the project can link to that
 person's account once one exists at the address. Staff-only; not the public contact
-address. Saving a new one emails it and writes the new proposer's notification;
+address. Saving a new one emails it and writes the reassigned proposer's notification;
 staff can skip the email from the confirm the save opens.
 _Avoid_: contact email (a separate, public, hand-typed field), owner email
+
+**New proposer**:
+A proposer none of whose projects has ever been approved: none is approved,
+published or archived, and none has a status history row into one. Derived on every
+read, never stored, so approving any of their projects ends it everywhere at once.
+The person is the account when the project has one, else the stored proposer email.
+The app knows people, not organizations: a new contact at a returning company is new.
+_Avoid_: first-time proposer, new partner, new sponsor, new client
+
+**Referral**:
+How a new proposer heard about EECS Capstone: one answer from a fixed list and an
+optional "Who or where?" detail, asked once in the dialog of their first submit and
+stored on that project. Staff-only. Staff fill it in from the Proposer section when it
+was skipped. Closing the account removes the detail and keeps the answer.
+_Avoid_: source, lead, attribution, how heard
 
 **Claim**:
 A project linking itself to a newly verified account at its proposer email. Only a

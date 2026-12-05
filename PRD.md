@@ -101,6 +101,17 @@ Each project carries:
       a `proposerEmail` link key for proposers without an account yet. The creator
       is the proposer on create; staff link, reassign or unlink from the Proposer
       section of the staff panel on the project page, never from the form (#322).
+- [x] Referral (#783): how a new proposer heard about EECS Capstone, as
+      `referral_source` (one of ten answers, plain text, not an enum) and an
+      optional `referral_detail` of at most 200 characters. Asked once, in a
+      dialog on the first submit of a person none of whose projects has ever been
+      approved and who has never submitted one; the server rechecks both, so a
+      stale page stores nothing. Staff see a "New proposer" badge in the Proposer
+      section and edit the pair under its Save, with an edit log row; a reassign
+      keeps the pair. While a new proposer's project waits in Submitted, "Your
+      actions" says staff may contact them to set up a short meeting and at which
+      address. Account deletion clears the detail, from the edit log too, and
+      keeps the answer. Not in the CSV export.
 - [x] Program association: which programs a project runs in, set by staff from
       the Programs section of the staff panel and never from the form (#450,
       [ADR-0026](./docs/adr/0026-the-program-is-staff-placed-not-proposed.md)). A
@@ -499,6 +510,9 @@ catalogue that decided the matrix below; #288 shipped it.
       or resubmitted, a borrow list or custom request submitted, a comment from
       the proposer, and a burst of proposer edits to an approved or published
       project. No per-staff fan-out.
+- [x] The submitted email says "New proposer" when none of the proposer's
+      projects has been approved, and carries their referral answer and detail
+      when they gave one (#783).
 - [x] A proposer's edit to an approved or published project is live at once,
       and staff are told afterwards (#839): one email per project once the
       proposer has stopped saving for 30 minutes, or 3 hours after the first
@@ -521,35 +535,35 @@ catalogue that decided the matrix below; #288 shipped it.
       is covered by an integration test through the `send` seam on the `*As`
       function.
 
-  | Recipient    | Event                                            | In-app            | Email                                                   |
-  | ------------ | ------------------------------------------------ | ----------------- | ------------------------------------------------------- |
-  | Account      | Sign-in code (asked for at `/sign-in`)           | no                | yes                                                     |
-  | Proposer     | Changes requested                                | yes               | yes                                                     |
-  | Proposer     | Approved                                         | yes               | yes                                                     |
-  | Proposer     | Returned to draft by staff                       | yes               | yes, comment required (the force override is exempt)    |
-  | Proposer     | Published, archived, restored from archive       | yes               | no                                                      |
-  | Proposer     | Soft deleted, restored                           | yes               | no                                                      |
-  | Proposer     | Hard deleted by staff                            | no                | yes, no link                                            |
-  | New proposer | Proposer reassigned                              | yes               | yes                                                     |
-  | Mentor       | Named on a project                               | no account needed | yes                                                     |
-  | Proposer     | Non-internal staff comment on the project        | yes               | yes                                                     |
-  | Proposer     | Projects claimed on verification                 | yes               | no                                                      |
-  | Proposer     | AI review completed                              | no                | no                                                      |
-  | Staff inbox  | Project submitted or resubmitted                 | no                | yes                                                     |
-  | Staff inbox  | Borrow list submitted                            | tile              | yes                                                     |
-  | Staff inbox  | Custom request submitted                         | tile              | yes                                                     |
-  | Staff inbox  | Comment from the proposer                        | no                | yes                                                     |
-  | Staff inbox  | Proposer edited an approved or published project | admin list column | yes, one per burst of saves, after they stop (ADR-0071) |
-  | Staff inbox  | New account                                      | no                | no                                                      |
-  | Holder       | Request approved, pickup window, place and note  | yes               | yes                                                     |
-  | Requester    | Request rejected                                 | yes               | yes                                                     |
-  | Holder       | Checked out, due date                            | yes               | yes                                                     |
-  | Holder       | Returned, closed by staff                        | yes               | no                                                      |
-  | Requester    | Custom line fulfilled or rejected                | yes               | yes                                                     |
-  | Requester    | Custom line sourcing started or note edited      | yes               | no                                                      |
-  | User         | Role changed                                     | no                | yes                                                     |
-  | User         | Banned                                           | no                | yes                                                     |
-  | User         | Unbanned, mentor status, account deletion        | no                | no                                                      |
+  | Recipient   | Event                                            | In-app            | Email                                                   |
+  | ----------- | ------------------------------------------------ | ----------------- | ------------------------------------------------------- |
+  | Account     | Sign-in code (asked for at `/sign-in`)           | no                | yes                                                     |
+  | Proposer    | Changes requested                                | yes               | yes                                                     |
+  | Proposer    | Approved                                         | yes               | yes                                                     |
+  | Proposer    | Returned to draft by staff                       | yes               | yes, comment required (the force override is exempt)    |
+  | Proposer    | Published, archived, restored from archive       | yes               | no                                                      |
+  | Proposer    | Soft deleted, restored                           | yes               | no                                                      |
+  | Proposer    | Hard deleted by staff                            | no                | yes, no link                                            |
+  | Reassigned  | Proposer reassigned                              | yes               | yes                                                     |
+  | Mentor      | Named on a project                               | no account needed | yes                                                     |
+  | Proposer    | Non-internal staff comment on the project        | yes               | yes                                                     |
+  | Proposer    | Projects claimed on verification                 | yes               | no                                                      |
+  | Proposer    | AI review completed                              | no                | no                                                      |
+  | Staff inbox | Project submitted or resubmitted                 | no                | yes                                                     |
+  | Staff inbox | Borrow list submitted                            | tile              | yes                                                     |
+  | Staff inbox | Custom request submitted                         | tile              | yes                                                     |
+  | Staff inbox | Comment from the proposer                        | no                | yes                                                     |
+  | Staff inbox | Proposer edited an approved or published project | admin list column | yes, one per burst of saves, after they stop (ADR-0071) |
+  | Staff inbox | New account                                      | no                | no                                                      |
+  | Holder      | Request approved, pickup window, place and note  | yes               | yes                                                     |
+  | Requester   | Request rejected                                 | yes               | yes                                                     |
+  | Holder      | Checked out, due date                            | yes               | yes                                                     |
+  | Holder      | Returned, closed by staff                        | yes               | no                                                      |
+  | Requester   | Custom line fulfilled or rejected                | yes               | yes                                                     |
+  | Requester   | Custom line sourcing started or note edited      | yes               | no                                                      |
+  | User        | Role changed                                     | no                | yes                                                     |
+  | User        | Banned                                           | no                | yes                                                     |
+  | User        | Unbanned, mentor status, account deletion        | no                | no                                                      |
 
   The actor is never told: a proposer withdrawing their own submission, or
   deleting their own draft, or staff assigning a project to themselves, emails
@@ -712,6 +726,11 @@ catalogue that decided the matrix below; #288 shipped it.
       first, sort kept in the URL; and per category, published projects, teams
       supported, bookmarks and bookmarks per team. The unbookmarked figure is the
       table's zero rows. The public count on the project page is #906.
+- [x] How new proposers heard about EECS Capstone (#783), over the date
+      range: each person whose first submit falls in the range and who was a new
+      proposer at that moment, counted once by their earliest answer, with a "Not
+      answered" row. Projects imported already approved, with no history, drop
+      out.
 - [ ] Second pass: conversion from submitted to published, stale drafts,
       repeat proposers, median review latency.
 - [ ] Site traffic (#18) is separate: this counts what is in the database.

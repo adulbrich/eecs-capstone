@@ -34,6 +34,7 @@ import type {
   ProgramsInput,
   ProjectInput,
   ProposerInput,
+  ReferralInput,
   UpdateProjectInput,
 } from "../projects";
 import type { EmailOptions } from "./email-dispatch";
@@ -56,6 +57,7 @@ import {
   refreshProjectInBackground,
   refreshProjectsInBackground,
 } from "./project-refresh";
+import { asksReferral, readProposerStanding } from "./proposer-standing";
 
 export interface AuthUser {
   id: string;
@@ -133,6 +135,22 @@ function ndaFields(data: {
       ? (data.licenseRestrictions ?? null)
       : null,
     requiresNdaIp,
+  };
+}
+
+/**
+ * The referral pair, kept consistent in one place as `ndaFields` keeps the
+ * NDA pair, because the submit and the staff Proposer section both write it.
+ * The source is the source of truth: no answer means no detail, so a "Who or
+ * where?" line can never outlive the answer it explained.
+ */
+function referralFields(referral: ReferralInput): {
+  referralDetail: string | null;
+  referralSource: ReferralInput["source"];
+} {
+  return {
+    referralSource: referral.source,
+    referralDetail: referral.source ? referral.detail || null : null,
   };
 }
 
@@ -315,6 +333,12 @@ export async function updateProjectAs(
  * account and no address. `proposerId` is derived from the address here and
  * never taken from the client (ADR-0007). One edit-log row per change, and a
  * save that changes nothing writes none, the same as mentorship.
+ *
+ * The referral pair (#783) rides the same Save. An absent `referral` leaves
+ * both columns as they are, so a staff tab loaded before the proposer
+ * answered clears nothing; a present one with a null source clears both.
+ * Reassigning the proposer keeps the pair, which then describes a person who
+ * is no longer on the project; staff correct it here if it matters.
  */
 export async function updateProjectProposerAs(
   viewer: Viewer,
@@ -331,6 +355,7 @@ export async function updateProjectProposerAs(
     proposerEmail,
     proposerId,
     studentProposed: data.studentProposed,
+    ...(data.referral ? referralFields(data.referral) : {}),
   };
   const { changedFields, newDiff, oldDiff } = diffRowFields(
     existing,
@@ -345,9 +370,9 @@ export async function updateProjectProposerAs(
   // notifiers already decide. Same gate as the mentor save.
   const reassigned = changedFields.includes("proposerEmail") && !!proposerEmail;
   // `updated_at` orders the public "Recently updated" listing, so it moves
-  // only for a change a visitor can see (#502). Of these three columns only
-  // `studentProposed` reaches `projectDetailView`; the address and the
-  // account link stay on the staff read.
+  // only for a change a visitor can see (#502). Of these columns only
+  // `studentProposed` reaches `projectDetailView`; the address, the account
+  // link and the referral pair stay on the staff read.
   const visible = changedFields.includes("studentProposed");
   await db.transaction(async (tx) => {
     await tx
@@ -689,6 +714,15 @@ export interface TransitionResult {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
+ * A submit's extra (#783): how the proposer heard about EECS Capstone. Only
+ * `performTransitionAs` passes one down, and only for an owner who is not
+ * staff, so the force path cannot carry it by type.
+ */
+interface CommitOptions extends TransitionOptions {
+  referral?: ReferralInput;
+}
+
+/**
  * The two rows a transition writes inside its caller's transaction: the
  * status with its timestamps, and the history row. Shared by the single path
  * and the batch, so both write the same columns (#889). Notifications stay
@@ -754,7 +788,7 @@ async function commitTransition(
   target: ProjectStatus,
   comment: string | null,
   assertAllowed: (project: typeof projects.$inferSelect) => void,
-  opts?: TransitionOptions
+  opts?: CommitOptions
 ): Promise<TransitionResult> {
   const project = await db.transaction(async (tx) => {
     const [locked] = await tx
@@ -768,6 +802,22 @@ async function commitTransition(
     assertAllowed(locked);
     assertChangesRequestedHasComment(target, comment);
 
+    // Rechecked here rather than trusted from the page: on the locked row,
+    // and before `writeTransition` adds the history row that would make
+    // "ever submitted" true and refuse every answer. Someone the dialog
+    // should not have asked, or a second tab answering after the first
+    // submit, is ignored and still submits, as a stray `sendEmail` is. No
+    // answer writes nothing, so a pair staff filled in on the draft stays.
+    const answered =
+      target === "submitted" &&
+      opts?.referral?.source &&
+      asksReferral(await readProposerStanding(tx, locked))
+        ? referralFields(opts.referral)
+        : null;
+    if (answered) {
+      await tx.update(projects).set(answered).where(eq(projects.id, locked.id));
+    }
+
     await writeTransition(tx, actorId, locked, target, comment);
 
     await recordStatusChangeNotifications(
@@ -777,7 +827,9 @@ async function commitTransition(
       actorId,
       comment
     );
-    return locked;
+    // The row as this transaction left it, for the email: the staff inbox
+    // reads the answer that was just written.
+    return { ...locked, ...answered };
   });
 
   // After the transaction, never inside it: a Bedrock call must not hold a
@@ -822,6 +874,8 @@ async function commitTransition(
         id: project.id,
         proposerEmail: project.proposerEmail,
         proposerId: project.proposerId,
+        referralDetail: project.referralDetail,
+        referralSource: project.referralSource,
         title: project.title,
       },
       sendEmail: opts?.sendEmail ?? true,
@@ -838,7 +892,7 @@ export async function performTransitionAs(
   id: string,
   target: ProjectStatus,
   comment?: string,
-  opts?: TransitionOptions
+  opts?: CommitOptions
 ): Promise<TransitionResult> {
   const role: ActorRole = isStaff(viewer) ? "staff" : "owner";
   // Skipping the mail is a staff affordance, so the decision is made here from
@@ -869,6 +923,9 @@ export async function performTransitionAs(
     {
       ...opts,
       sendEmail: role === "staff" ? (opts?.sendEmail ?? true) : true,
+      // The proposer's own answer, never staff's: staff fill the pair in
+      // from the Proposer section instead (#783).
+      referral: role === "owner" ? opts?.referral : undefined,
     }
   );
 }
@@ -1135,10 +1192,14 @@ export async function performTransitionForCurrentUser(
   id: string,
   target: ProjectStatus,
   comment?: string,
-  sendEmail?: boolean
+  sendEmail?: boolean,
+  referral?: ReferralInput
 ) {
   const viewer = await requireUser();
-  return performTransitionAs(viewer, id, target, comment, { sendEmail });
+  return performTransitionAs(viewer, id, target, comment, {
+    referral,
+    sendEmail,
+  });
 }
 
 export async function forceTransitionForCurrentUser(

@@ -61,6 +61,8 @@ describe("DeleteAccountDialog", () => {
       "Your projects stay published",
       'becomes "Deleted user"',
       "Contact details you typed into a project stay",
+      // account.integration.test.ts: the detail is cleared, the answer kept.
+      "the words you typed are removed and the answer you picked stays",
       "Records of inventory you borrowed stay",
       "cannot be undone",
       "we cannot link your old projects back",

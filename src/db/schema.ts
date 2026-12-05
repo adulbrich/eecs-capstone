@@ -243,6 +243,16 @@ export const projects = pgTable(
       onDelete: "set null",
     }),
     proposerEmail: text("proposer_email"),
+    // How the proposer heard about EECS Capstone (#783). The pair describes
+    // the person, and sits on the project so a proposer without an account
+    // can have one. Staff-only, never in a public payload. The proposer
+    // answers once, on their first submit; staff fill it in from the Proposer
+    // section. `text` and not a `pgEnum`, because the list in
+    // `REFERRAL_SOURCES` will change. No source means no detail, which
+    // `referralFields` keeps. #84 nulls the detail, which may name a third
+    // party, when the proposer's account is deleted, and keeps the source.
+    referralSource: text("referral_source"),
+    referralDetail: text("referral_detail"),
     status: projectStatusEnum("status").notNull().default("draft"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),

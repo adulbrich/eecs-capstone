@@ -24,6 +24,8 @@ const PROJECT_EDIT_FIELD_LABEL: Record<string, string> = {
   proposerEmail: "Proposer email",
   proposerId: "Proposer account",
   studentProposed: "Student proposed",
+  referralSource: "Heard about us from",
+  referralDetail: "Who or where",
   mentorEmail: "Mentor email",
   programs: "Programs",
   acceptingApplicants: "Accepting applicants",
