@@ -102,6 +102,13 @@ function findColumns(header: string[]): Columns {
       "This is not a Canvas rubric export. Download it from the course's Rubrics page: its header starts Rubric Name, Criteria Name, Criteria Description."
     );
   }
+  // Canvas sizes the rating columns to the criterion with the most ratings,
+  // so the header alone bounds the work every row costs.
+  if (ratingNames.length > MAX_CRITERION_RATINGS) {
+    throw new Error(
+      `A criterion in this export has ${ratingNames.length} ratings; the most this page grades is ${MAX_CRITERION_RATINGS}.`
+    );
+  }
   return {
     rubricName,
     criterionName,
@@ -167,11 +174,6 @@ export function parseCanvasRubricCsv(text: string): CanvasRubric[] {
     const ratings = parseRatings(row, columns, `${where} (${name})`);
     if (ratings.length === 0) {
       throw new Error(`${where} (${name}) has no ratings.`);
-    }
-    if (ratings.length > MAX_CRITERION_RATINGS) {
-      throw new Error(
-        `${where} (${name}) has ${ratings.length} ratings; the most this page grades is ${MAX_CRITERION_RATINGS}.`
-      );
     }
     const criteria = rubrics.get(rubricName) ?? [];
     criteria.push({

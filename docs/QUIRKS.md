@@ -833,7 +833,7 @@ Unsaved text belongs to nobody else, so a verified session is the gate and `asse
 
 ### `ai_review_usage` is both the limiter and the usage log
 
-One row per call that reached Bedrock, failed or not, with token counts. `categories` meters Regenerate and the category cleanup together; a cleanup row has no `project_id`. Concurrent calls may overshoot by one. A new per-user counter table goes in `TABLES` in `src/test/db-reset.ts`, or a later test trips its limit.
+One row per call that reached Bedrock, failed or not, with token counts. `categories` meters Regenerate and the category cleanup together; a cleanup row has no `project_id`. `rubric-test` rows have no limit: staff-only is its bound. Concurrent calls may overshoot by one. A new per-user counter table goes in `TABLES` in `src/test/db-reset.ts`, or a later test trips its limit.
 
 ### Field length ceilings have one home, and the review enforces them twice
 

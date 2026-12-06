@@ -79,7 +79,7 @@ function RubricTestPage() {
     inputLabel: "Rubric CSV file",
     onText: (text, fileName) => {
       setRubricError(null);
-      if (text.length > MAX_RUBRIC_FILE_BYTES) {
+      if (new TextEncoder().encode(text).byteLength > MAX_RUBRIC_FILE_BYTES) {
         setRubricError(`${fileName} is too large for a rubric export.`);
         return;
       }

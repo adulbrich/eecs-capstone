@@ -2,7 +2,10 @@ import { test } from "@fast-check/vitest";
 import { describe, expect, it, vi } from "vitest";
 import type { MantleResponse } from "#/lib/_internal/bedrock-mantle";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
-import { RUBRIC_REVIEW_MODEL } from "#/lib/rubric-test";
+import {
+  MAX_SCORE_COMMENT_LENGTH,
+  RUBRIC_REVIEW_MODEL,
+} from "#/lib/rubric-test";
 import {
   strayBrackets,
   tagBreakingText,
@@ -209,6 +212,13 @@ describe("parseScores", () => {
     ],
     ["negative range points", { ...GOOD, c2: { comment: "x", points: -1 } }],
     ["a blank comment", { ...GOOD, c1: { comment: "  ", points: 5 } }],
+    [
+      "a comment the review would refuse",
+      {
+        ...GOOD,
+        c1: { comment: "x".repeat(MAX_SCORE_COMMENT_LENGTH + 1), points: 5 },
+      },
+    ],
   ])("refuses %s", (_, input) => {
     expect(() => parseScores(toolResponse(input), RUBRIC)).toThrow(
       "Couldn't grade this submission"

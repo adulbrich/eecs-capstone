@@ -6,6 +6,7 @@ import { parseCanvasRubricCsv } from "#/lib/canvas-rubric";
 import type { CriterionScore, RubricPassResult } from "#/lib/rubric-test";
 import {
   MAX_RUBRIC_FILE_BYTES,
+  MAX_SCORE_COMMENT_LENGTH,
   MAX_SUBMISSION_BYTES,
   RUBRIC_TEST_MODEL_IDS,
 } from "#/lib/rubric-test";
@@ -29,7 +30,7 @@ function readRubric(form: FormData): CanvasRubric {
   if (typeof text !== "string" || !text) {
     throw new Error("Missing rubric file");
   }
-  if (text.length > MAX_RUBRIC_FILE_BYTES) {
+  if (new TextEncoder().encode(text).byteLength > MAX_RUBRIC_FILE_BYTES) {
     throw new Error("The rubric file is too large.");
   }
   const name = String(form.get("rubricName") ?? "");
@@ -74,7 +75,7 @@ function readFirstPass(form: FormData, rubric: CanvasRubric): CriterionScore[] {
   const scoreSchema = z.object({
     criterionId: z.string(),
     points: z.number().finite(),
-    comment: z.string().max(2000),
+    comment: z.string().max(MAX_SCORE_COMMENT_LENGTH),
   });
   let scores: CriterionScore[];
   try {

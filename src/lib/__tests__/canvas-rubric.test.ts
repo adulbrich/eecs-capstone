@@ -138,16 +138,14 @@ describe("parseCanvasRubricCsv", () => {
     );
   });
 
-  it("refuses more ratings than one criterion takes", () => {
+  it("refuses an export with more rating columns than one criterion takes", () => {
     const count = MAX_CRITERION_RATINGS + 1;
     const header = [
       "Rubric Name,Criteria Name",
       ...Array.from({ length: count }, () => "Rating Name,Rating Points"),
     ].join(",");
-    const row = [
-      "R,Clarity",
-      ...Array.from({ length: count }, (_, i) => `L${i},${i}`),
-    ].join(",");
+    // One rating on the row: the header alone is refused.
+    const row = "R,Clarity,Full,1";
     expect(() => parseCanvasRubricCsv(`${header}\n${row}`)).toThrow(
       `has ${count} ratings`
     );

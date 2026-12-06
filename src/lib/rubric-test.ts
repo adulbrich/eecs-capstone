@@ -42,6 +42,13 @@ export const MAX_SUBMISSION_BYTES = 10 * 1024 * 1024;
 export const MAX_SUBMISSIONS = 20;
 export const MAX_RUBRIC_FILE_BYTES = 256 * 1024;
 
+/**
+ * One criterion's comment. The prompt asks for 40 words; this ceiling is what
+ * the first pass may return and what the review takes back from the browser,
+ * so a first pass the grader accepted never fails its own review.
+ */
+export const MAX_SCORE_COMMENT_LENGTH = 2000;
+
 /** One criterion's score from one pass. */
 export interface CriterionScore {
   comment: string;

@@ -9,7 +9,10 @@ import type { ReviewOutcome } from "#/lib/ai-review-limits";
 import { escapeAngleBrackets } from "#/lib/angle-brackets";
 import type { CanvasRubric, RubricCriterion } from "#/lib/canvas-rubric";
 import type { CriterionScore, RubricPassResult } from "#/lib/rubric-test";
-import { RUBRIC_REVIEW_MODEL } from "#/lib/rubric-test";
+import {
+  MAX_SCORE_COMMENT_LENGTH,
+  RUBRIC_REVIEW_MODEL,
+} from "#/lib/rubric-test";
 
 /**
  * The rubric test's two Mantle calls. The grading pass scores one PDF against
@@ -156,8 +159,8 @@ function pointsSchema(criterion: RubricCriterion) {
 
 /**
  * Strict mode holds the shape and the rating enums; the range bounds and a
- * blank comment are this parser's to refuse, since strict mode takes no
- * `minimum` or `maxLength`.
+ * blank or overlong comment are this parser's to refuse, since strict mode
+ * takes no `minimum` or `maxLength`.
  */
 export function parseScores(
   response: MantleResponse,
@@ -177,7 +180,7 @@ export function parseScores(
       rubric.criteria.map((criterion) => [
         criterion.id,
         z.object({
-          comment: z.string().trim().min(1),
+          comment: z.string().trim().min(1).max(MAX_SCORE_COMMENT_LENGTH),
           points: pointsSchema(criterion),
         }),
       ])

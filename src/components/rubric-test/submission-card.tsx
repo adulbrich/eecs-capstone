@@ -2,9 +2,18 @@ import { RotateCw } from "lucide-react";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "#/components/ui/table";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import type { CriterionScore, SubmissionStatus } from "#/lib/rubric-test";
 import { rubricTestModelLabel } from "#/lib/rubric-test";
+import { cn } from "#/lib/utils";
 
 const PHASE_LABEL: Record<SubmissionStatus["phase"], string> = {
   queued: "Queued",
@@ -140,6 +149,9 @@ export function SubmissionCard({
   );
 }
 
+/** Column headers read as labels, smaller and quieter than the scores. */
+const HEAD = "text-muted-foreground h-auto py-1.5 text-xs";
+
 function ScoreTable({
   first,
   reviewed,
@@ -150,33 +162,33 @@ function ScoreTable({
   rubric: CanvasRubric;
 }) {
   return (
-    <table className="mt-3 w-full table-fixed border-collapse text-sm">
+    <Table
+      className="table-fixed"
+      containerClassName="mt-3 md:max-h-none md:overflow-visible"
+    >
       <colgroup>
         <col className="w-auto md:w-1/4" />
         <col className="w-16 md:w-20" />
         <col className="w-20 md:w-28" />
         <col className="hidden md:table-column" />
       </colgroup>
-      <thead>
-        <tr className="text-muted-foreground text-left text-xs">
-          <th className="py-1.5 pr-2 font-medium" scope="col">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className={HEAD} scope="col">
             Criterion
-          </th>
-          <th className="px-2 py-1.5 font-medium" scope="col">
+          </TableHead>
+          <TableHead className={HEAD} scope="col">
             First pass
-          </th>
-          <th className="px-2 py-1.5 font-medium" scope="col">
+          </TableHead>
+          <TableHead className={HEAD} scope="col">
             Reviewed
-          </th>
-          <th
-            className="hidden py-1.5 pl-2 font-medium md:table-cell"
-            scope="col"
-          >
+          </TableHead>
+          <TableHead className={cn(HEAD, "hidden md:table-cell")} scope="col">
             What is missing
-          </th>
-        </tr>
-      </thead>
-      <tbody>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {rubric.criteria.map((criterion, i) => {
           const firstScore = first[i];
           const reviewedScore = reviewed?.[i];
@@ -185,8 +197,11 @@ function ScoreTable({
             reviewedScore !== undefined &&
             reviewedScore.points !== firstScore?.points;
           return (
-            <tr className="border-t align-top" key={criterion.id}>
-              <th className="py-2 pr-2 text-left font-normal" scope="row">
+            <TableRow className="align-top" key={criterion.id}>
+              <TableHead
+                className="text-foreground h-auto py-2 align-top font-normal md:whitespace-normal"
+                scope="row"
+              >
                 <span className="font-medium">{criterion.name}</span>
                 <span className="text-muted-foreground">
                   {" "}
@@ -197,11 +212,11 @@ function ScoreTable({
                 <span className="text-muted-foreground mt-1 block md:hidden">
                   {comment}
                 </span>
-              </th>
-              <td className="px-2 py-2 tabular-nums">
+              </TableHead>
+              <TableCell className="align-top tabular-nums">
                 {points(firstScore?.points)}
-              </td>
-              <td className="px-2 py-2 tabular-nums">
+              </TableCell>
+              <TableCell className="align-top tabular-nums">
                 {points(reviewedScore?.points)}
                 {changed && (
                   <Badge
@@ -215,12 +230,14 @@ function ScoreTable({
                     Changed
                   </Badge>
                 )}
-              </td>
-              <td className="hidden py-2 pl-2 md:table-cell">{comment}</td>
-            </tr>
+              </TableCell>
+              <TableCell className="hidden align-top md:table-cell md:whitespace-normal">
+                {comment}
+              </TableCell>
+            </TableRow>
           );
         })}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
