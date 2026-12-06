@@ -7,9 +7,9 @@ import { useFilePicker } from "#/components/placement/file-picker-button";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { FieldError } from "#/components/ui/field";
-import { Input } from "#/components/ui/input";
 import { Label } from "#/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "#/components/ui/radio-group";
+import { Textarea } from "#/components/ui/textarea";
 import type { CannedCommentMode, CannedComments } from "#/lib/canned-comments";
 import {
   cannedCommentProblem,
@@ -215,6 +215,7 @@ export function CannedCommentsEditor({
                   )
                 )
               }
+              size="sm"
             />
           )}
           {draft && (
@@ -292,11 +293,13 @@ export function CannedCommentsEditor({
                       // key keeps each input's focus while its text changes.
                       // biome-ignore lint/suspicious/noArrayIndexKey: see above
                       <div className="mt-1.5" key={i}>
-                        <div className="flex items-center gap-1">
-                          <Input
+                        {/* A textarea that grows, so a comment staff review
+                            is never cut off at 375 or past its first line. */}
+                        <div className="flex items-start gap-1">
+                          <Textarea
                             aria-invalid={problem !== null}
                             aria-label={`${criterion.name}, comment ${i + 1}`}
-                            className="h-8 text-sm"
+                            className="min-h-0"
                             onChange={(event) =>
                               setComments(
                                 criterion.id,
