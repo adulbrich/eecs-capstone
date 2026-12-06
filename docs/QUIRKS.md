@@ -78,6 +78,10 @@ The client and SSR builds each hash `src/styles.css`, and only the client build 
 
 Nitro hands srvx no `node` options, so `keepAliveTimeout` and the other server timeouts stay at Node's defaults unless `src/nitro/keep-alive-timeout.ts` wraps `http.createServer`. The numbers are in `src/lib/_internal/keep-alive-timeout.ts`; [ADR-0041](./adr/0041-the-task-outlasts-the-load-balancer-idle-timeout.md) is why.
 
+### A `src/start.ts` turns off Start's own CSRF check
+
+The app has no `createStart` instance, so Start runs its default CSRF middleware on every server function request. Once one exists, only the `requestMiddleware` it returns runs, and a list without `createCsrfMiddleware` leaves every server function without an origin check. A check that needs only the raw request, such as the body cap, goes in `src/server.ts` instead.
+
 ---
 
 ## TanStack Router
@@ -640,6 +644,8 @@ export const uploadProjectImage = createServerFn({ method: "POST" })
     /* data is FormData */
   });
 ```
+
+Start parses the whole body, multipart or JSON, before the validator, any function middleware or the handler runs, so a size or role check inside the function bounds no memory. `withBodyLimit` in `src/server.ts` caps every body first at `MAX_REQUEST_BODY_BYTES` (`src/lib/_internal/request-body-limit.ts`); raise it there before allowing a larger upload, or the upload fails with 413. srvx's `limitRequestBody` is no substitute: its proxy parses through a `Response` without the content type, so every multipart parse throws.
 
 ### RustFS local bucket bootstrap
 

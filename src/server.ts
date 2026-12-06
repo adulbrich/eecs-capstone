@@ -20,6 +20,7 @@ import {
   refusedByRole,
   renderFailureLines,
 } from "#/lib/_internal/render-failure";
+import { withBodyLimit } from "#/lib/_internal/request-body-limit";
 import { createSweepTrigger } from "#/lib/_internal/sweep-trigger";
 import { SWEEP_EVERY_MS } from "#/lib/staff-edit-email";
 import {
@@ -63,11 +64,13 @@ const startStaffEditEmailSweep = createSweepTrigger({
 });
 
 export default createServerEntry({
-  fetch: async (...args: Parameters<typeof startHandler>) => {
+  // The body cap goes outermost: Start parses a server function's body
+  // before any middleware of the function's own could refuse it.
+  fetch: withBodyLimit(async (...args: Parameters<typeof startHandler>) => {
     try {
       return await startHandler(...args);
     } finally {
       startStaffEditEmailSweep();
     }
-  },
+  }),
 });
