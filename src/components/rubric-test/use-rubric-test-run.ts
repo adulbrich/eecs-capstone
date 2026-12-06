@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { errorMessage } from "#/lib/error-message";
 import type {
@@ -51,6 +51,15 @@ export function useRubricTestRun() {
   // Read by the double-click guard synchronously, as `ExportCsvButton` does:
   // two clicks in one tick would both see a stale `run`.
   const runningRef = useRef<boolean>(false);
+  // Every PDF is two paid calls, and leaving the page discards the results,
+  // so an unmount stops the queue. Calls already sent finish on their own.
+  const mountedRef = useRef<boolean>(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const update = useCallback((id: string, status: SubmissionStatus) => {
     // An id belongs to one run, so a late answer from a replaced run matches
@@ -76,6 +85,9 @@ export function useRubricTestRun() {
           first = await gradeRubricSubmission({
             data: formFor(config, item.file),
           });
+        }
+        if (!mountedRef.current) {
+          return;
         }
         update(item.id, { phase: "reviewing", first });
         const form = formFor(config, item.file);
@@ -107,7 +119,11 @@ export function useRubricTestRun() {
       setRun({ config, items });
       const queue = [...items];
       const worker = async () => {
-        for (let item = queue.shift(); item; item = queue.shift()) {
+        for (
+          let item = queue.shift();
+          item && mountedRef.current;
+          item = queue.shift()
+        ) {
           await process(config, item);
         }
       };

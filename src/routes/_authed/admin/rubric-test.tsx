@@ -81,6 +81,8 @@ function RubricTestPage() {
       setRubricError(null);
       if (new TextEncoder().encode(text).byteLength > MAX_RUBRIC_FILE_BYTES) {
         setRubricError(`${fileName} is too large for a rubric export.`);
+        setRubricFile(null);
+        setRubricName(null);
         return;
       }
       try {
@@ -89,6 +91,8 @@ function RubricTestPage() {
         setRubricName(rubrics[0]?.name ?? null);
       } catch (error) {
         setRubricError(errorMessage(error, `Could not read ${fileName}.`));
+        setRubricFile(null);
+        setRubricName(null);
       }
     },
   });
@@ -325,6 +329,7 @@ function RubricTestPage() {
               fileName={item.file.name}
               key={item.id}
               onRetry={() => retry(item)}
+              retryDisabled={running}
               rubric={run.config.rubric}
               status={item.status}
             />

@@ -119,8 +119,10 @@ async function finish(viewer: AuthUser, run: RubricRun) {
 }
 
 /**
- * The first pass: one PDF, one call, so a run of many PDFs never holds one
- * request open past the load balancer's 60 s idle timeout. The page fans out.
+ * The first pass: one PDF, one call, so no request chains two calls under the
+ * load balancer's 60 s idle timeout; the page fans out. A stalled call can
+ * still meet that timeout before Mantle's own 60 s abort, and fails as any
+ * other pass does, with a retry.
  */
 export async function gradeRubricSubmissionAs(
   viewer: AuthUser,

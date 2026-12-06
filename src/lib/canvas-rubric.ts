@@ -92,11 +92,13 @@ function findColumns(header: string[]): Columns {
   const criterionName = exact("criteria name");
   const ratingNames = containing("rating name");
   const ratingPoints = containing("rating points");
+  const ratingDescriptions = containing("rating description");
   if (
     rubricName === undefined ||
     criterionName === undefined ||
     ratingNames.length === 0 ||
-    ratingPoints.length !== ratingNames.length
+    ratingPoints.length !== ratingNames.length ||
+    ![0, ratingNames.length].includes(ratingDescriptions.length)
   ) {
     throw new Error(
       "This is not a Canvas rubric export. Download it from the course's Rubrics page: its header starts Rubric Name, Criteria Name, Criteria Description."
@@ -115,7 +117,7 @@ function findColumns(header: string[]): Columns {
     criterionDescription: exact("criteria description"),
     enableRange: exact("criteria enable range"),
     ratingNames,
-    ratingDescriptions: containing("rating description"),
+    ratingDescriptions,
     ratingPoints,
   };
 }
@@ -158,6 +160,11 @@ export function parseCanvasRubricCsv(text: string): CanvasRubric[] {
   const parsed = Papa.parse<string[]>(text.replace(BOM, ""), {
     skipEmptyLines: "greedy",
   });
+  if (parsed.errors.some((error) => error.type === "Quotes")) {
+    throw new Error(
+      "The rubric file has a quote that never closes. Download it from Canvas again."
+    );
+  }
   const [header, ...rows] = parsed.data;
   if (!header) {
     throw new Error("The rubric file is empty.");
@@ -170,6 +177,9 @@ export function parseCanvasRubricCsv(text: string): CanvasRubric[] {
     const name = cell(row, columns.criterionName);
     if (!name) {
       throw new Error(`${where} has no criterion name.`);
+    }
+    if (row.slice(header.length).some((extra) => extra.trim())) {
+      throw new Error(`${where} (${name}) runs past the header's last column.`);
     }
     const ratings = parseRatings(row, columns, `${where} (${name})`);
     if (ratings.length === 0) {

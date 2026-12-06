@@ -124,6 +124,21 @@ describe("parseCanvasRubricCsv", () => {
       `${HEADER}\nR,Clarity,,false,Full,,-1`,
       'rating "Full" has no usable points',
     ],
+    [
+      "a quote that never closes",
+      `${HEADER}\nR,Clarity,"Open,false,Full,,5`,
+      "a quote that never closes",
+    ],
+    [
+      "a row with cells past the header",
+      `${HEADER}\nR,Clarity,,false,Full,,5,Half,,2,Extra,,1`,
+      "Row 2 (Clarity) runs past the header's last column.",
+    ],
+    [
+      "a missing rating description column",
+      "Rubric Name,Criteria Name,Rating Name,Rating Description,Rating Points,Rating Name,Rating Points\nR,Clarity,Full,,5,Half,2",
+      "This is not a Canvas rubric export.",
+    ],
   ])("refuses %s", (_, text, message) => {
     expect(() => parseCanvasRubricCsv(text)).toThrow(message);
   });

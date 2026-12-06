@@ -90,11 +90,14 @@ function Totals({
 export function SubmissionCard({
   fileName,
   onRetry,
+  retryDisabled,
   rubric,
   status,
 }: {
   fileName: string;
   onRetry: () => void;
+  /** While a run is going, so a retry never adds a fourth request. */
+  retryDisabled: boolean;
   rubric: CanvasRubric;
   status: SubmissionStatus;
 }) {
@@ -131,7 +134,13 @@ export function SubmissionCard({
               {status.error}
               {status.first && " The first pass is shown unreviewed."}
             </p>
-            <Button onClick={onRetry} size="sm" type="button" variant="outline">
+            <Button
+              disabled={retryDisabled}
+              onClick={onRetry}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
               <RotateCw aria-hidden="true" />
               {status.first ? "Retry review" : "Retry"}
             </Button>

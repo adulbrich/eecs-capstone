@@ -96,6 +96,32 @@ describe("useRubricTestRun", () => {
     expect(review).toHaveBeenCalledTimes(2);
   });
 
+  it("stops taking PDFs off the queue once the page unmounts", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    grade.mockImplementation(async () => {
+      await gate;
+      return FIRST;
+    });
+    review.mockResolvedValue(REVIEWED);
+    const { result, unmount } = renderHook(() => useRubricTestRun());
+    let finished: Promise<void> = Promise.resolve();
+    act(() => {
+      finished = result.current.start(
+        CONFIG,
+        ["a", "b", "c", "d", "e"].map((name) => pdf(`${name}.pdf`))
+      );
+    });
+    await waitFor(() => expect(grade).toHaveBeenCalledTimes(3));
+    unmount();
+    release?.();
+    await finished;
+    expect(grade).toHaveBeenCalledTimes(3);
+    expect(review).not.toHaveBeenCalled();
+  });
+
   it("holds at most three PDFs in flight", async () => {
     let inFlight = 0;
     let peak = 0;
