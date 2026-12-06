@@ -125,6 +125,11 @@ describe("parseCanvasRubricCsv", () => {
       'rating "Full" has no usable points',
     ],
     [
+      "points too large to round",
+      `${HEADER}\nR,Clarity,,false,Full,,2e306`,
+      'rating "Full" has no usable points',
+    ],
+    [
       "a quote that never closes",
       `${HEADER}\nR,Clarity,"Open,false,Full,,5`,
       "a quote that never closes",

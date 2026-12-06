@@ -84,7 +84,7 @@ function readChoice(form: FormData): RubricPassChoice {
   const effort = effortSchema.parse(form.get("effort"));
   if (!rubricTestEfforts(model).includes(effort)) {
     throw new Error(
-      `${rubricTestModelLabel(model)} does not take ${effort} effort.`
+      `${rubricTestModelLabel(model)} cannot run at effort "${effort}".`
     );
   }
   return { model, effort };

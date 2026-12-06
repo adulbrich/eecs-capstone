@@ -41,12 +41,10 @@ describe("rubric test choices", () => {
   });
 
   it.each([
-    ["xhigh", "GPT-6.2 Sol at extra high effort"],
-    ["none", "GPT-6.2 Sol with no reasoning"],
-  ])("names a pass at %s effort by model and effort", (effort, label) => {
-    expect(rubricPassLabel({ model: "openai.gpt-6.2-sol", effort })).toBe(
-      label
-    );
+    ["openai.gpt-6.2-sol", "xhigh", "GPT-6.2 Sol at extra high effort"],
+    ["openai.gpt-6-luna", "none", "GPT-6 Luna with no reasoning"],
+  ])("names a %s pass at %s by model and effort", (model, effort, label) => {
+    expect(rubricPassLabel({ model, effort })).toBe(label);
   });
 });
 

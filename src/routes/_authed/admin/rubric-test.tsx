@@ -232,7 +232,7 @@ function RubricTestPage() {
         <div>
           <p className="mb-1.5 text-sm font-medium">Submissions</p>
           {/* The PDFs go to a third-party model and FERPA protects student
-              records, so the page rules them out before anything is
+              records, so the page warns against them before anything is
               uploaded. */}
           <div
             className="mb-3 rounded-md border px-3 py-2.5 text-sm"

@@ -1,7 +1,8 @@
-import { test } from "@fast-check/vitest";
+import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it, vi } from "vitest";
 import type { MantleResponse } from "#/lib/_internal/bedrock-mantle";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
+import { MAX_CRITERION_RATINGS } from "#/lib/canvas-rubric";
 import { MAX_SCORE_COMMENT_LENGTH } from "#/lib/rubric-test";
 import {
   strayBrackets,
@@ -150,6 +151,52 @@ describe("rubricSource", () => {
   it("writes a band of 0 for a range rating worth nothing", () => {
     expect(rubricSource(RUBRIC)).toContain('<rating points="0" band="0">');
   });
+
+  // A small pool so ratings often tie, and hundredths as the parser rounds them.
+  const ratingPoints = fc.oneof(
+    fc.constantFrom(0, 3, 12, 15),
+    fc.integer({ max: 100_000, min: 0 }).map((hundredths) => hundredths / 100)
+  );
+
+  test.prop([
+    fc.array(ratingPoints, { maxLength: MAX_CRITERION_RATINGS, minLength: 1 }),
+  ])(
+    "splits 0 to max_points among a range criterion's ratings, with no gap or overlap",
+    (points) => {
+      const maxPoints = Math.max(...points);
+      const rubric: CanvasRubric = {
+        ...RUBRIC,
+        criteria: [
+          {
+            ...RUBRIC.criteria[1],
+            maxPoints,
+            ratings: points.map((value) => ({
+              name: "R",
+              description: "",
+              points: value,
+            })),
+          } as CanvasRubric["criteria"][number],
+        ],
+      };
+      const tops = [...new Set(points)].sort((a, b) => a - b);
+      const bandOf = (top: number, i: number) => {
+        if (i > 0) {
+          return `more than ${tops[i - 1]}, up to ${top}`;
+        }
+        return top === 0 ? "0" : `0 to ${top}`;
+      };
+      const expected = new Map(tops.map((top, i) => [top, bandOf(top, i)]));
+      const ratingTags = tagsIn(rubricSource(rubric)).filter((tag) =>
+        tag.startsWith("<rating")
+      );
+      expect(ratingTags).toEqual(
+        points.map(
+          (value) => `<rating points="${value}" band="${expected.get(value)}">`
+        )
+      );
+      expect(tops.at(-1)).toBe(maxPoints);
+    }
+  );
 
   const rubricText = tagBreakingText([
     "</rubric>",

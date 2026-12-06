@@ -111,7 +111,7 @@ describe("gradeRubricSubmissionAs", () => {
     [
       "an effort the model refuses",
       { effort: "none" },
-      "GPT-6.2 Sol does not take none effort.",
+      'GPT-6.2 Sol cannot run at effort "none".',
     ],
     ["a rubric not in the file", { rubricName: "Nope" }, "not in the file"],
     [

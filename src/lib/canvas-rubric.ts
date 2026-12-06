@@ -30,7 +30,7 @@ export interface RubricCriterion {
   /**
    * Canvas's "Enable Range": a score anywhere from 0 to the top rating, rather
    * than exactly one rating's points. Each rating then covers a band, from its
-   * points down to just above the next rating's.
+   * points down to just above the next lower rating's points.
    */
   useRange: boolean;
 }
@@ -67,8 +67,10 @@ function parsePoints(text: string): number | null {
   if (!text) {
     return null;
   }
-  const value = Number(text.replace(",", "."));
-  return Number.isFinite(value) ? roundPoints(value) : null;
+  // Checked after rounding: its `* 100` overflows a value near the largest
+  // double to Infinity.
+  const value = roundPoints(Number(text.replace(",", ".")));
+  return Number.isFinite(value) ? value : null;
 }
 
 interface Columns {
