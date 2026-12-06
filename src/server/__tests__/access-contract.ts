@@ -293,6 +293,15 @@ export const ACCESS_CONTRACT: Record<string, AccessDeclaration> = {
   },
   "server/programs.ts:updateProgram": { level: "staff" },
 
+  "server/rubric-test.ts:gradeRubricSubmission": {
+    level: "staff",
+    note: "A paid Bedrock call per PDF on the model and effort staff picked, from an allowlist. Writes nothing but its `rubric-test` usage row, which has no limit: staff only is the whole bound on spend.",
+  },
+  "server/rubric-test.ts:reviewRubricGrade": {
+    level: "staff",
+    note: "The second paid call per PDF, on the review model and effort staff picked, checking first-pass scores the browser sends back. Metered and gated like gradeRubricSubmission.",
+  },
+
   "server/similarity.ts:getSimilarity": {
     level: "staff",
     note: "Whether the project's embedding is stored, when, and the last attempt at it (#631). Never the vector itself.",

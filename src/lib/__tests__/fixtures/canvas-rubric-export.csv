@@ -1,0 +1,7 @@
+Rubric Name,Criteria Name,Criteria Description,Criteria Enable Range,Rating Name,Rating Description,Rating Points,Rating Name,Rating Description,Rating Points,Rating Name,Rating Description,Rating Points
+Lab 3 Report,Introduction,States the question and the inputs tested.,false,Full Marks,"Names the algorithms, the input sizes and the question.",5.0,Partial,Names the algorithms but not the inputs.,3.0,No Marks,,0.0
+Lab 3 Report,Method,"Reproducible: hardware, repetitions and the statistic reported.",false,Full Marks,"Hardware model, repetitions and statistic, all given.",5.0,Partial,Two of the three.,2.5,No Marks,,0.0
+Lab 3 Report,Complexity table,"A table giving each algorithm's best, average and worst case.",true,Full Marks,All three algorithms and all three cases.,5.0,No Marks,No table.,0.0
+Lab 3 Report,Conclusion,"Summarizes findings in a section of its own,
+separate from the discussion.",,Full Marks,,5.0,No Marks,,0.0
+Peer Review,Feedback quality,Specific and actionable.,false,Full Marks,,10.0,No Marks,,0.0

@@ -16,6 +16,7 @@ import { Route as placement } from "#/routes/_authed/admin/placement";
 import { Route as programEdit } from "#/routes/_authed/admin/programs/$programId";
 import { Route as programs } from "#/routes/_authed/admin/programs/index";
 import { Route as projects } from "#/routes/_authed/admin/projects/index";
+import { Route as rubricTest } from "#/routes/_authed/admin/rubric-test";
 import { Route as traffic } from "#/routes/_authed/admin/traffic";
 import { Route as userDetail } from "#/routes/_authed/admin/users/$userId";
 import { Route as users } from "#/routes/_authed/admin/users/index";
@@ -68,6 +69,7 @@ const STAFF_GATED = {
   "/_authed/admin/programs/": programs,
   "/_authed/admin/programs/$programId": programEdit,
   "/_authed/admin/projects/": projects,
+  "/_authed/admin/rubric-test": rubricTest,
   "/_authed/admin/traffic": traffic,
   "/_authed/inventory/$itemId/edit": itemEdit,
   "/_authed/inventory/new": itemNew,

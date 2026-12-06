@@ -815,6 +815,14 @@ Mantle takes the bare id (`openai.gpt-6-luna`) under `/openai/v1`; `bedrock-runt
 
 GPT-6 Luna is on Mantle in us-east-1 only, so a model change can force a `BEDROCK_REGION` change, and that variable moves Titan embeddings too. Read the AWS model card before changing either.
 
+### Mantle reads a PDF `input_file`, and GPT-6 Luna bills it as page images
+
+The model cards mention `input_file` only for `bedrock-runtime`, but Mantle takes a `data:application/pdf;base64,` URL in `file_data` on all four models the rubric test offers (probed 2026-12-05). The same 3-page PDF cost 11,419 input tokens on GPT-6 Luna and 1,588 on GPT-6.1 Terra, 6.2 Sol and 6.2 Astra, so a byte cap on uploads is also a cost cap. That day the first PDF call to each of Terra, Sol and Astra ran past the 60 s timeout, and every later call answered in under 4 s, so retry a first timeout before suspecting the request.
+
+### GPT-6.2 Sol and Astra refuse `none` as a reasoning effort
+
+They 400 with `unsupported_value`; GPT-6 Luna and 6.1 Terra take it, and all four take `low` through `max`. The rubric test offers `none` only on the models that take it (`RUBRIC_TEST_MODELS`), and the server refuses any other pair before the call.
+
 ### Reasoning models reject sampling parameters and spend the output budget
 
 The review sends no `temperature` or `top_p`. Reasoning tokens spend `max_output_tokens` before the tool call, and running out arrives as `status: "incomplete"`, which `parseReviewResponse` reports as its own error.
@@ -825,7 +833,7 @@ Unsaved text belongs to nobody else, so a verified session is the gate and `asse
 
 ### `ai_review_usage` is both the limiter and the usage log
 
-One row per call that reached Bedrock, failed or not, with token counts. `categories` meters Regenerate and the category cleanup together; a cleanup row has no `project_id`. Concurrent calls may overshoot by one. A new per-user counter table goes in `TABLES` in `src/test/db-reset.ts`, or a later test trips its limit.
+One row per call that reached Bedrock, failed or not, with token counts. `categories` meters Regenerate and the category cleanup together; a cleanup row has no `project_id`. `rubric-test` rows have no limit: staff-only is its bound. Concurrent calls may overshoot by one. A new per-user counter table goes in `TABLES` in `src/test/db-reset.ts`, or a later test trips its limit.
 
 ### Field length ceilings have one home, and the review enforces them twice
 

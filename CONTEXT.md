@@ -644,3 +644,25 @@ The server route that records one traffic event per page view or search change o
 public page. Named for what it does to the database, because **collector** is already
 the inventory word for the person picking up an item.
 _Avoid_: collector, tracker, beacon
+
+## Rubric test
+
+**Rubric test**:
+Staff grading sample PDFs against a Canvas rubric to see how the rubric scores them,
+before students are graded with it. The PDFs hold no student information (FERPA).
+Nothing about it is stored except what each model call cost.
+_Avoid_: grading (no student is graded), autograder, rubric review
+
+**Submission**:
+One PDF a rubric test grades, written by staff to stand in for a student's work.
+_Avoid_: assignment, upload, proposal (that is a project's)
+
+**First pass**:
+The grading model's scores and comments for one submission, one per criterion.
+_Avoid_: draft grade, initial review
+
+**Review pass**:
+A second model, GPT-6 Luna unless staff pick another, rereading the submission and the
+first pass, keeping or correcting each score. Its comments replace the first pass's.
+Not a **Review**, which is staff's.
+_Avoid_: review (alone), second opinion, verification
