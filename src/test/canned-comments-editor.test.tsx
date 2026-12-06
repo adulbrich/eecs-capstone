@@ -40,7 +40,13 @@ const SAVED: CannedDraft = {
 };
 
 /** The editor with the page's state around it, so edits show. */
-function Editor({ initial }: { initial: CannedDraft | null }) {
+function Editor({
+  initial,
+  rubric = RUBRIC,
+}: {
+  initial: CannedDraft | null;
+  rubric?: CanvasRubric;
+}) {
   const [draft, setDraft] = useState(initial);
   const [mode, setMode] = useState<CannedCommentMode>("mixed");
   return (
@@ -50,11 +56,28 @@ function Editor({ initial }: { initial: CannedDraft | null }) {
       mode={mode}
       onChange={setDraft}
       onModeChange={setMode}
-      rubric={RUBRIC}
+      rubric={rubric}
       rubricCsv="rubric csv"
     />
   );
 }
+
+/** A generation that answers only when the test says so. */
+function heldGeneration(): (comments: unknown) => void {
+  let answer: (comments: unknown) => void = () => undefined;
+  generate.mockReturnValue(
+    new Promise((resolve) => {
+      answer = resolve;
+    })
+  );
+  return (comments) => answer(comments);
+}
+
+const COMMENTS_FILE = new File(
+  ["Criterion,Comment\r\nMethod,Gives no repetitions."],
+  "c.csv",
+  { type: "text/csv" }
+);
 
 describe("CannedCommentsEditor", () => {
   it("generates from the rubric alone, as a draft staff must accept", async () => {
@@ -111,14 +134,45 @@ describe("CannedCommentsEditor", () => {
     render(<Editor initial={null} />);
     await userEvent.upload(
       screen.getByLabelText("Canned comments CSV file"),
-      new File(["Criterion,Comment\r\nMethod,Gives no repetitions."], "c.csv", {
-        type: "text/csv",
-      })
+      COMMENTS_FILE
     );
     expect(await screen.findByText("Draft, not used yet")).toBeVisible();
     expect(screen.getByLabelText("Method, comment 1")).toHaveValue(
       "Gives no repetitions."
     );
+  });
+
+  it("keeps comments imported while a set was being written", async () => {
+    const answer = heldGeneration();
+    render(<Editor initial={null} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Generate with /u })
+    );
+    await userEvent.upload(
+      screen.getByLabelText("Canned comments CSV file"),
+      COMMENTS_FILE
+    );
+    await screen.findByText("Draft, not used yet");
+
+    answer({ c2: ["Gives no hardware model."] });
+    expect(await screen.findByText(/so they were not used\./u)).toBeVisible();
+    expect(screen.getByLabelText("Method, comment 1")).toHaveValue(
+      "Gives no repetitions."
+    );
+  });
+
+  it("drops a set written for a rubric no longer chosen", async () => {
+    const answer = heldGeneration();
+    const { rerender } = render(<Editor initial={null} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Generate with /u })
+    );
+    // Another file with a rubric of the same name: its ids may not match.
+    rerender(<Editor initial={null} rubric={{ ...RUBRIC }} />);
+
+    answer({ c2: ["Gives no hardware model."] });
+    expect(await screen.findByText(/so they were not used\./u)).toBeVisible();
+    expect(screen.queryByText("Draft, not used yet")).toBeNull();
   });
 
   it("keeps a hand edit to an accepted set accepted", async () => {

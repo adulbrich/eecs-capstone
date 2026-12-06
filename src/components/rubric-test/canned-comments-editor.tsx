@@ -1,6 +1,6 @@
 import { Check, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
 import type * as React from "react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog";
 import { ExportCsvButton } from "#/components/export-csv-button";
 import { useFilePicker } from "#/components/placement/file-picker-button";
@@ -102,14 +102,31 @@ export function CannedCommentsEditor({
   const [loadError, setLoadError] = useState<string | null>(null);
   const modeId = useId();
   const count = cannedCommentCount(draft);
+  // Generating with nothing to replace leaves the page live, so staff may
+  // import, edit or pick another rubric before the model answers.
+  const latest = useRef({ draft, rubric });
+  useEffect(() => {
+    latest.current = { draft, rubric };
+  });
 
   async function generate() {
+    const asked = { draft, rubric };
     const form = new FormData();
     form.set("rubric", rubricCsv);
     form.set("rubricName", rubric.name);
     form.set("model", grading.model);
     form.set("effort", grading.effort);
     const comments = await generateCannedComments({ data: form });
+    // What staff did meanwhile wins: a set lands only on the comments and the
+    // rubric it was written for, since its ids are positions in that rubric.
+    if (
+      latest.current.draft !== asked.draft ||
+      latest.current.rubric !== asked.rubric
+    ) {
+      throw new Error(
+        "Your comments changed while these were written, so they were not used. Generate again to replace them."
+      );
+    }
     onChange({ accepted: false, comments });
   }
 

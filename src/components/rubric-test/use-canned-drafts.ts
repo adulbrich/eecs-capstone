@@ -15,12 +15,17 @@ export function useCannedDrafts(rubricName: string | null) {
   const [mode, setMode] = useState<CannedCommentMode>("mixed");
   const draft = (rubricName && drafts[rubricName]) || null;
 
+  // From the latest drafts, not this render's: a generated set lands after
+  // an await, and must not undo another rubric's edits made meanwhile.
   function setDraft(next: CannedDraft | null) {
     if (!rubricName) {
       return;
     }
-    const { [rubricName]: _, ...others } = drafts;
-    setDrafts(next ? { ...others, [rubricName]: next } : others);
+    const name = rubricName;
+    setDrafts((current) => {
+      const { [name]: _, ...others } = current;
+      return next ? { ...others, [name]: next } : others;
+    });
   }
 
   /**
