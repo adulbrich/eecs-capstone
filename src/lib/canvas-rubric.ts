@@ -29,7 +29,8 @@ export interface RubricCriterion {
   ratings: RubricRating[];
   /**
    * Canvas's "Enable Range": a score anywhere from 0 to the top rating, rather
-   * than exactly one rating's points.
+   * than exactly one rating's points. Each rating then covers a band, from its
+   * points down to just above the next rating's.
    */
   useRange: boolean;
 }

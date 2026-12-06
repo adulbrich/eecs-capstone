@@ -81,7 +81,7 @@ function scoreTool(rubric: CanvasRubric) {
 }
 
 const SCORING_RULES = `For each criterion:
-- Read its ratings. A criterion with scoring="ratings" takes exactly one rating's points. A criterion with scoring="range" takes any number from 0 to its max_points, with the ratings as anchors.
+- Read its ratings. A criterion with scoring="ratings" takes exactly one rating's points. A criterion with scoring="range" takes any number from 0 to its max_points, and each of its ratings has a band: pick the rating whose description the submission fits, then a score in that rating's band, at its top when the submission meets the description in full and lower the less of it the submission shows.
 - Grade only what the submission shows. Give no credit for work that is promised, implied or likely, and take none away for anything the rubric does not ask for.
 - In "comment", write one or two sentences, at most 40 words, naming what the submission is missing for the next rating up, in the rubric's own terms. When a criterion earns full marks, say briefly what earned them. Write to the instructor, plainly, without restating the rubric.`;
 
@@ -106,6 +106,21 @@ ${SCORING_RULES}
 
 Respond only by calling the ${SCORE_TOOL_NAME} tool, with one entry per criterion id.`;
 
+/**
+ * Canvas shows a range rating as "15 to >12 pts": from its own points down to
+ * just above the next rating below it. The lowest rating runs down to 0,
+ * which also scores a criterion the submission leaves out.
+ */
+function rangeBand(points: number, criterion: RubricCriterion): string {
+  const below = criterion.ratings
+    .map((rating) => rating.points)
+    .filter((other) => other < points);
+  if (below.length > 0) {
+    return `more than ${Math.max(...below)}, up to ${points}`;
+  }
+  return points === 0 ? "0" : `0 to ${points}`;
+}
+
 function criterionSource(criterion: RubricCriterion): string {
   const scoring = criterion.useRange ? "range" : "ratings";
   const ratings = criterion.ratings
@@ -113,7 +128,10 @@ function criterionSource(criterion: RubricCriterion): string {
       const description = rating.description
         ? `\n<description>${escapeAngleBrackets(rating.description)}</description>`
         : "";
-      return `<rating points="${rating.points}">\n<name>${escapeAngleBrackets(rating.name)}</name>${description}\n</rating>`;
+      const band = criterion.useRange
+        ? ` band="${rangeBand(rating.points, criterion)}"`
+        : "";
+      return `<rating points="${rating.points}"${band}>\n<name>${escapeAngleBrackets(rating.name)}</name>${description}\n</rating>`;
     })
     .join("\n");
   const description = criterion.description

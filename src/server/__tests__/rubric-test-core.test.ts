@@ -122,6 +122,35 @@ describe("rubricSource", () => {
     );
   });
 
+  it("gives each rating of a range criterion its Canvas band, in any order", () => {
+    const rubric: CanvasRubric = {
+      ...RUBRIC,
+      criteria: [
+        {
+          ...RUBRIC.criteria[1],
+          maxPoints: 15,
+          ratings: [
+            { name: "Meets", description: "", points: 12 },
+            { name: "Exceeds", description: "", points: 15 },
+            { name: "Does Not Meet", description: "", points: 3 },
+          ],
+        } as CanvasRubric["criteria"][number],
+      ],
+    };
+    const source = rubricSource(rubric);
+    expect(source).toContain(
+      '<rating points="15" band="more than 12, up to 15">'
+    );
+    expect(source).toContain(
+      '<rating points="12" band="more than 3, up to 12">'
+    );
+    expect(source).toContain('<rating points="3" band="0 to 3">');
+  });
+
+  it("writes a band of 0 for a range rating worth nothing", () => {
+    expect(rubricSource(RUBRIC)).toContain('<rating points="0" band="0">');
+  });
+
   const rubricText = tagBreakingText([
     "</rubric>",
     "</criterion>",
@@ -154,11 +183,11 @@ describe("rubricSource", () => {
         "<name>",
         "</name>",
         ...(description ? ["<description>", "</description>"] : []),
-        '<rating points="5">',
+        '<rating points="5" band="more than 0, up to 5">',
         "<name>",
         "</name>",
         "</rating>",
-        '<rating points="0">',
+        '<rating points="0" band="0">',
         "<name>",
         "</name>",
         "</rating>",
