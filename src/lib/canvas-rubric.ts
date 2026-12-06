@@ -1,0 +1,206 @@
+import Papa from "papaparse";
+
+/**
+ * A rubric as Canvas exports it from the Rubrics page (Download CSV). The
+ * layout is read from Canvas's own `generate_rubrics_csv` and
+ * `RubricCSVImporter`: a header of `Rubric Name, Criteria Name, Criteria
+ * Description, Criteria Enable Range`, then `Rating Name, Rating
+ * Description, Rating Points` repeated once per rating, unnumbered. One row is
+ * one criterion, and one file can hold several rubrics, told apart by name.
+ * Columns are found by header the way the importer finds them, so a
+ * hand-edited file with reordered columns still reads.
+ */
+
+export interface RubricRating {
+  description: string;
+  name: string;
+  points: number;
+}
+
+export interface RubricCriterion {
+  description: string;
+  /**
+   * `c1`, `c2`, ... in file order. The grading tool keys its answer by these,
+   * so a criterion name never has to survive the trip through the model.
+   */
+  id: string;
+  maxPoints: number;
+  name: string;
+  ratings: RubricRating[];
+  /**
+   * Canvas's "Enable Range": a score anywhere from 0 to the top rating, rather
+   * than exactly one rating's points.
+   */
+  useRange: boolean;
+}
+
+export interface CanvasRubric {
+  criteria: RubricCriterion[];
+  name: string;
+  pointsPossible: number;
+}
+
+/**
+ * Bounds on what one file may ask of a grading call. Each criterion is a
+ * required property of the tool schema and a block of the prompt, so these
+ * cap the prompt and the schema, not just the file.
+ */
+export const MAX_RUBRIC_CRITERIA = 40;
+export const MAX_CRITERION_RATINGS = 12;
+
+const BOM = /^\u{FEFF}/u;
+
+function cell(row: string[], index: number | undefined): string {
+  return index === undefined ? "" : (row[index] ?? "").trim();
+}
+
+function roundPoints(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Canvas writes points as a Ruby float (`5.0`), and its importer reads a comma
+ * as a decimal point, so `2,5` is two and a half here as well.
+ */
+function parsePoints(text: string): number | null {
+  if (!text) {
+    return null;
+  }
+  const value = Number(text.replace(",", "."));
+  return Number.isFinite(value) ? roundPoints(value) : null;
+}
+
+interface Columns {
+  criterionDescription: number | undefined;
+  criterionName: number;
+  enableRange: number | undefined;
+  ratingDescriptions: number[];
+  ratingNames: number[];
+  ratingPoints: number[];
+  rubricName: number;
+}
+
+function findColumns(header: string[]): Columns {
+  const names = header.map((name) => name.trim().toLowerCase());
+  const exact = (name: string) => {
+    const index = names.indexOf(name);
+    return index === -1 ? undefined : index;
+  };
+  const containing = (part: string) =>
+    names.flatMap((name, index) => (name.includes(part) ? [index] : []));
+  const rubricName = exact("rubric name");
+  const criterionName = exact("criteria name");
+  const ratingNames = containing("rating name");
+  const ratingPoints = containing("rating points");
+  if (
+    rubricName === undefined ||
+    criterionName === undefined ||
+    ratingNames.length === 0 ||
+    ratingPoints.length !== ratingNames.length
+  ) {
+    throw new Error(
+      "This is not a Canvas rubric export. Download it from the course's Rubrics page: its header starts Rubric Name, Criteria Name, Criteria Description."
+    );
+  }
+  return {
+    rubricName,
+    criterionName,
+    criterionDescription: exact("criteria description"),
+    enableRange: exact("criteria enable range"),
+    ratingNames,
+    ratingDescriptions: containing("rating description"),
+    ratingPoints,
+  };
+}
+
+function parseRatings(
+  row: string[],
+  columns: Columns,
+  where: string
+): RubricRating[] {
+  const ratings: RubricRating[] = [];
+  columns.ratingNames.forEach((nameIndex, i) => {
+    const name = cell(row, nameIndex);
+    const pointsText = cell(row, columns.ratingPoints[i]);
+    // The export stops a row after its last rating, and a shorter row in a
+    // file sized for a longer one leaves the rest blank.
+    if (!(name || pointsText)) {
+      return;
+    }
+    const points = parsePoints(pointsText);
+    if (points === null || points < 0) {
+      throw new Error(
+        `${where}: rating "${name || i + 1}" has no usable points ("${pointsText}").`
+      );
+    }
+    ratings.push({
+      name: name || `${points} points`,
+      description: cell(row, columns.ratingDescriptions[i]),
+      points,
+    });
+  });
+  return ratings;
+}
+
+/**
+ * Every rubric in the file, in file order. Throws with a message for the
+ * person who uploaded it: a file that half-reads would grade against a rubric
+ * nobody wrote.
+ */
+export function parseCanvasRubricCsv(text: string): CanvasRubric[] {
+  const parsed = Papa.parse<string[]>(text.replace(BOM, ""), {
+    skipEmptyLines: "greedy",
+  });
+  const [header, ...rows] = parsed.data;
+  if (!header) {
+    throw new Error("The rubric file is empty.");
+  }
+  const columns = findColumns(header);
+  const rubrics = new Map<string, RubricCriterion[]>();
+  rows.forEach((row, index) => {
+    const where = `Row ${index + 2}`;
+    const rubricName = cell(row, columns.rubricName) || "Untitled rubric";
+    const name = cell(row, columns.criterionName);
+    if (!name) {
+      throw new Error(`${where} has no criterion name.`);
+    }
+    const ratings = parseRatings(row, columns, `${where} (${name})`);
+    if (ratings.length === 0) {
+      throw new Error(`${where} (${name}) has no ratings.`);
+    }
+    if (ratings.length > MAX_CRITERION_RATINGS) {
+      throw new Error(
+        `${where} (${name}) has ${ratings.length} ratings; the most this page grades is ${MAX_CRITERION_RATINGS}.`
+      );
+    }
+    const criteria = rubrics.get(rubricName) ?? [];
+    criteria.push({
+      id: `c${criteria.length + 1}`,
+      name,
+      description: cell(row, columns.criterionDescription),
+      useRange: ["true", "1"].includes(
+        cell(row, columns.enableRange).toLowerCase()
+      ),
+      ratings,
+      maxPoints: Math.max(...ratings.map((rating) => rating.points)),
+    });
+    rubrics.set(rubricName, criteria);
+  });
+  if (rubrics.size === 0) {
+    throw new Error("The rubric file has a header but no criteria.");
+  }
+  return [...rubrics].map(([name, criteria]) => {
+    if (criteria.length > MAX_RUBRIC_CRITERIA) {
+      throw new Error(
+        `"${name}" has ${criteria.length} criteria; the most this page grades is ${MAX_RUBRIC_CRITERIA}.`
+      );
+    }
+    return {
+      name,
+      criteria,
+      pointsPossible: roundPoints(
+        criteria.reduce((sum, criterion) => sum + criterion.maxPoints, 0)
+      ),
+    };
+  });
+}

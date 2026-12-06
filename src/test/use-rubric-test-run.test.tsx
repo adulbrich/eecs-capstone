@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const grade = vi.fn();
+const review = vi.fn();
+vi.mock("#/server/rubric-test", () => ({
+  gradeRubricSubmission: (args: { data: FormData }) => grade(args.data),
+  reviewRubricGrade: (args: { data: FormData }) => review(args.data),
+}));
+
+import type { RunConfig } from "#/components/rubric-test/use-rubric-test-run";
+import { useRubricTestRun } from "#/components/rubric-test/use-rubric-test-run";
+import type { RubricPassResult } from "#/lib/rubric-test";
+
+afterEach(() => {
+  cleanup();
+  grade.mockReset();
+  review.mockReset();
+});
+
+const CONFIG: RunConfig = {
+  model: "openai.gpt-6.2-sol",
+  rubricCsv: "csv text",
+  rubric: {
+    name: "Lab 3",
+    pointsPossible: 5,
+    criteria: [
+      {
+        id: "c1",
+        name: "Method",
+        description: "",
+        useRange: false,
+        maxPoints: 5,
+        ratings: [{ name: "Full", description: "", points: 5 }],
+      },
+    ],
+  },
+};
+
+const FIRST: RubricPassResult = {
+  model: "openai.gpt-6.2-sol",
+  total: 5,
+  scores: [{ criterionId: "c1", points: 5, comment: "Fine." }],
+};
+const REVIEWED: RubricPassResult = { ...FIRST, model: "openai.gpt-6-luna" };
+
+function pdf(name: string) {
+  return new File(["%PDF-"], name, { type: "application/pdf" });
+}
+
+describe("useRubricTestRun", () => {
+  it("grades then reviews each PDF, sending the first pass to the review", async () => {
+    grade.mockResolvedValue(FIRST);
+    review.mockResolvedValue(REVIEWED);
+    const { result } = renderHook(() => useRubricTestRun());
+    await act(() => result.current.start(CONFIG, [pdf("a.pdf")]));
+    expect(result.current.run?.items[0]?.status).toEqual({
+      phase: "done",
+      first: FIRST,
+      reviewed: REVIEWED,
+    });
+    const gradeForm = grade.mock.calls[0]?.[0] as FormData;
+    expect(gradeForm.get("rubric")).toBe("csv text");
+    expect(gradeForm.get("rubricName")).toBe("Lab 3");
+    expect(gradeForm.get("model")).toBe("openai.gpt-6.2-sol");
+    const reviewForm = review.mock.calls[0]?.[0] as FormData;
+    expect(JSON.parse(String(reviewForm.get("firstPass")))).toEqual(
+      FIRST.scores
+    );
+    expect(result.current.running).toBe(false);
+  });
+
+  it("keeps the first pass when the review fails, and a retry reruns the review only", async () => {
+    grade.mockResolvedValue(FIRST);
+    review.mockRejectedValueOnce(new Error("Couldn't grade this submission."));
+    const { result } = renderHook(() => useRubricTestRun());
+    await act(() => result.current.start(CONFIG, [pdf("a.pdf")]));
+    const failed = result.current.run?.items[0];
+    expect(failed?.status).toEqual({
+      phase: "failed",
+      error: "Couldn't grade this submission.",
+      first: FIRST,
+    });
+
+    review.mockResolvedValueOnce(REVIEWED);
+    act(() => {
+      if (failed) {
+        result.current.retry(failed);
+      }
+    });
+    await waitFor(() =>
+      expect(result.current.run?.items[0]?.status.phase).toBe("done")
+    );
+    expect(grade).toHaveBeenCalledTimes(1);
+    expect(review).toHaveBeenCalledTimes(2);
+  });
+
+  it("holds at most three PDFs in flight", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    grade.mockImplementation(async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      return FIRST;
+    });
+    review.mockResolvedValue(REVIEWED);
+    const { result } = renderHook(() => useRubricTestRun());
+    await act(() =>
+      result.current.start(
+        CONFIG,
+        ["a", "b", "c", "d", "e"].map((name) => pdf(`${name}.pdf`))
+      )
+    );
+    expect(peak).toBe(3);
+    expect(
+      result.current.run?.items.every((item) => item.status.phase === "done")
+    ).toBe(true);
+  });
+});

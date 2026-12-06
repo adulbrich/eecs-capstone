@@ -1,0 +1,140 @@
+import { useCallback, useRef, useState } from "react";
+import type { CanvasRubric } from "#/lib/canvas-rubric";
+import { errorMessage } from "#/lib/error-message";
+import type {
+  RubricPassResult,
+  RubricTestModel,
+  SubmissionStatus,
+} from "#/lib/rubric-test";
+import { gradeRubricSubmission, reviewRubricGrade } from "#/server/rubric-test";
+
+/**
+ * What a run was started with. Kept with the run rather than read from the
+ * form, so changing the rubric or the model after a run neither relabels its
+ * results nor sends a retry against a rubric its first pass never saw.
+ */
+export interface RunConfig {
+  model: RubricTestModel;
+  rubric: CanvasRubric;
+  rubricCsv: string;
+}
+
+export interface RunItem {
+  file: File;
+  id: string;
+  status: SubmissionStatus;
+}
+
+export interface Run {
+  config: RunConfig;
+  items: RunItem[];
+}
+
+/**
+ * Three PDFs in flight at once. Each request is one model call, so the
+ * concurrency bounds open requests and Bedrock calls together, and a run of
+ * twenty takes about seven rounds rather than twenty.
+ */
+const CONCURRENCY = 3;
+
+function formFor(config: RunConfig, file: File): FormData {
+  const form = new FormData();
+  form.set("rubric", config.rubricCsv);
+  form.set("rubricName", config.rubric.name);
+  form.set("model", config.model);
+  form.set("submission", file);
+  return form;
+}
+
+export function useRubricTestRun() {
+  const [run, setRun] = useState<Run | null>(null);
+  // Read by the double-click guard synchronously, as `ExportCsvButton` does:
+  // two clicks in one tick would both see a stale `run`.
+  const runningRef = useRef<boolean>(false);
+
+  const update = useCallback((id: string, status: SubmissionStatus) => {
+    // An id belongs to one run, so a late answer from a replaced run matches
+    // nothing here and is dropped.
+    setRun((current) =>
+      current
+        ? {
+            ...current,
+            items: current.items.map((item) =>
+              item.id === id ? { ...item, status } : item
+            ),
+          }
+        : current
+    );
+  }, []);
+
+  const process = useCallback(
+    async (config: RunConfig, item: RunItem, from?: RubricPassResult) => {
+      let first = from;
+      try {
+        if (!first) {
+          update(item.id, { phase: "grading" });
+          first = await gradeRubricSubmission({
+            data: formFor(config, item.file),
+          });
+        }
+        update(item.id, { phase: "reviewing", first });
+        const form = formFor(config, item.file);
+        form.set("firstPass", JSON.stringify(first.scores));
+        const reviewed = await reviewRubricGrade({ data: form });
+        update(item.id, { phase: "done", first, reviewed });
+      } catch (error) {
+        update(item.id, {
+          phase: "failed",
+          error: errorMessage(error, "Couldn't grade this submission."),
+          first,
+        });
+      }
+    },
+    [update]
+  );
+
+  const start = useCallback(
+    async (config: RunConfig, files: File[]) => {
+      if (runningRef.current) {
+        return;
+      }
+      runningRef.current = true;
+      const items = files.map((file) => ({
+        file,
+        id: crypto.randomUUID(),
+        status: { phase: "queued" } as const,
+      }));
+      setRun({ config, items });
+      const queue = [...items];
+      const worker = async () => {
+        for (let item = queue.shift(); item; item = queue.shift()) {
+          await process(config, item);
+        }
+      };
+      try {
+        await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+      } finally {
+        runningRef.current = false;
+      }
+    },
+    [process]
+  );
+
+  /** A failed PDF again: the review alone when its first pass came back. */
+  const retry = useCallback(
+    (item: RunItem) => {
+      if (!run || item.status.phase !== "failed") {
+        return;
+      }
+      process(run.config, item, item.status.first);
+    },
+    [process, run]
+  );
+
+  const running =
+    run?.items.some((item) =>
+      ["queued", "grading", "reviewing"].includes(item.status.phase)
+    ) ?? false;
+
+  return { retry, run, running, start };
+}

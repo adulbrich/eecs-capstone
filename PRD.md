@@ -345,6 +345,11 @@ Each project carries:
       as stale when the text or the program's term count moves. Programs carry a
       staff-editable `term_count`. Metered under its own limit pair; never shown
       to proposers or students (#61).
+- [x] Staff-only rubric test at `/admin/rubric-test`: upload a Canvas rubric
+      export (CSV) and up to 20 sample PDFs; each PDF is scored per criterion
+      with a comment on what is missing, by GPT-6 Luna, GPT-6.1 Terra, GPT-6.2
+      Sol or GPT-6.2 Astra, then rechecked by GPT-6 Luna. Nothing is stored but
+      the usage rows; results export as CSV.
 
 ## 11. Media & Images
 
