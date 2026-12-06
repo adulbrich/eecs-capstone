@@ -160,7 +160,10 @@ function parseRatings(
  * nobody wrote.
  */
 export function parseCanvasRubricCsv(text: string): CanvasRubric[] {
+  // Canvas writes commas. Left to guess, Papa can pick ";" when the prose
+  // holds semicolons and the rows are short.
   const parsed = Papa.parse<string[]>(text.replace(BOM, ""), {
+    delimiter: ",",
     skipEmptyLines: "greedy",
   });
   if (parsed.errors.some((error) => error.type === "Quotes")) {
@@ -210,12 +213,12 @@ export function parseCanvasRubricCsv(text: string): CanvasRubric[] {
         `"${name}" has ${criteria.length} criteria; the most this page grades is ${MAX_RUBRIC_CRITERIA}.`
       );
     }
-    return {
-      name,
-      criteria,
-      pointsPossible: roundPoints(
-        criteria.reduce((sum, criterion) => sum + criterion.maxPoints, 0)
-      ),
-    };
+    const pointsPossible = roundPoints(
+      criteria.reduce((sum, criterion) => sum + criterion.maxPoints, 0)
+    );
+    if (!Number.isFinite(pointsPossible)) {
+      throw new Error(`"${name}" is worth more points than this page can add.`);
+    }
+    return { name, criteria, pointsPossible };
   });
 }

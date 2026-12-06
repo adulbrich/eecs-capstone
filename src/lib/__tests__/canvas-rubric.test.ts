@@ -92,6 +92,16 @@ describe("parseCanvasRubricCsv", () => {
     });
   });
 
+  it("reads short rows whose prose holds semicolons as comma-separated", () => {
+    const [lab] = parseCanvasRubricCsv(
+      `${HEADER}\nLab,Method,"Clear; concise; cited.",false,Full,"Hardware; repetitions.",5.0\nLab,Table,"Clear; concise; cited.",false,Full,"Rows; columns.",5.0,None,,0.0`
+    );
+    expect(lab?.criteria.map((criterion) => criterion.name)).toEqual([
+      "Method",
+      "Table",
+    ]);
+  });
+
   it.each([
     ["an empty file", "", "The rubric file is empty."],
     [
@@ -123,6 +133,11 @@ describe("parseCanvasRubricCsv", () => {
       "negative points",
       `${HEADER}\nR,Clarity,,false,Full,,-1`,
       'rating "Full" has no usable points',
+    ],
+    [
+      "a points total too large to add",
+      `${HEADER}\nR,A,,false,Full,,1e306\nR,B,,false,Full,,1e306`,
+      '"R" is worth more points than this page can add.',
     ],
     [
       "points too large to round",

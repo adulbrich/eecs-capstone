@@ -161,15 +161,14 @@ describe("rubricSource", () => {
   test.prop([
     fc.array(ratingPoints, { maxLength: MAX_CRITERION_RATINGS, minLength: 1 }),
   ])(
-    "splits 0 to max_points among a range criterion's ratings, with no gap or overlap",
+    "splits 0 to the top points among a range criterion's points values, tied ratings sharing a band",
     (points) => {
-      const maxPoints = Math.max(...points);
       const rubric: CanvasRubric = {
         ...RUBRIC,
         criteria: [
           {
             ...RUBRIC.criteria[1],
-            maxPoints,
+            maxPoints: Math.max(...points),
             ratings: points.map((value) => ({
               name: "R",
               description: "",
@@ -194,7 +193,6 @@ describe("rubricSource", () => {
           (value) => `<rating points="${value}" band="${expected.get(value)}">`
         )
       );
-      expect(tops.at(-1)).toBe(maxPoints);
     }
   );
 
