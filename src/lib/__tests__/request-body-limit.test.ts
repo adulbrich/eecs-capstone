@@ -138,6 +138,18 @@ describe("withBodyLimit", () => {
     expect(response.status).toBe(413);
   });
 
+  it("rethrows a route's own error when the body stayed under the cap", async () => {
+    const { request } = await chunked(100);
+    const handler = vi.fn(async (incoming: Request) => {
+      await incoming.formData();
+      throw new Error("database down");
+    });
+
+    await expect(withBodyLimit(handler, CAP)(request)).rejects.toThrow(
+      "database down"
+    );
+  });
+
   it("counts a body whose Content-Length is not a number", async () => {
     const { request } = await chunked(CAP * 8, { "content-length": "1, 1" });
 
