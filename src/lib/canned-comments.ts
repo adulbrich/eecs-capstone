@@ -183,7 +183,9 @@ const CSV_COLUMNS: CsvColumn<CsvRow>[] = [
 
 /**
  * One row per comment, in rubric order, for staff to keep or edit. Blank and
- * repeated comments are left out, so a draft exported mid-edit loads back.
+ * repeated comments are left out, so a draft exported mid-edit loads back. A
+ * comment over the length cap is kept, as staff wrote it: the editor flags it
+ * before Export, and Import names it.
  */
 export function cannedCommentsCsv(
   rubric: CanvasRubric,

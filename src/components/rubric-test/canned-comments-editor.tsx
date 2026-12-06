@@ -87,7 +87,9 @@ export function CannedCommentsEditor({
   const count = cannedCommentCount(draft);
   // Generating with nothing to replace leaves the page live, so staff may
   // import, edit or pick another rubric before the model answers. A layout
-  // effect, so the ref is current before any later task reads it.
+  // effect, so the ref is current as soon as a render commits. A change
+  // queued but not yet rendered when the answer lands is not seen: a file's
+  // text arrives after an await, so its update waits one scheduler task.
   const latest = useRef({ draft, rubric });
   useLayoutEffect(() => {
     latest.current = { draft, rubric };
