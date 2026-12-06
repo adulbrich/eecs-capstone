@@ -3,12 +3,19 @@ import { requireUser } from "#/lib/_internal/auth-guards";
 import type { ResponsesFn } from "#/lib/_internal/bedrock-mantle";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { parseCanvasRubricCsv } from "#/lib/canvas-rubric";
-import type { CriterionScore, RubricPassResult } from "#/lib/rubric-test";
+import type {
+  CriterionScore,
+  RubricPassChoice,
+  RubricPassResult,
+} from "#/lib/rubric-test";
 import {
   MAX_RUBRIC_FILE_BYTES,
   MAX_SCORE_COMMENT_LENGTH,
   MAX_SUBMISSION_BYTES,
+  RUBRIC_TEST_EFFORT_IDS,
   RUBRIC_TEST_MODEL_IDS,
+  rubricTestEfforts,
+  rubricTestModelLabel,
 } from "#/lib/rubric-test";
 import { assertStaff } from "#/lib/viewer";
 import { recordReviewUsage } from "./ai-review-usage";
@@ -66,6 +73,22 @@ async function readSubmission(form: FormData): Promise<string> {
 }
 
 const modelSchema = z.enum(RUBRIC_TEST_MODEL_IDS);
+const effortSchema = z.enum(RUBRIC_TEST_EFFORT_IDS);
+
+/**
+ * The model and effort the page sent for this pass. A pair Mantle would 400
+ * on is refused here, before the PDF is read or a call is paid for.
+ */
+function readChoice(form: FormData): RubricPassChoice {
+  const model = modelSchema.parse(form.get("model"));
+  const effort = effortSchema.parse(form.get("effort"));
+  if (!rubricTestEfforts(model).includes(effort)) {
+    throw new Error(
+      `${rubricTestModelLabel(model)} does not take ${effort} effort.`
+    );
+  }
+  return { model, effort };
+}
 
 /**
  * The first pass comes back from the browser, so it is checked against the
@@ -131,12 +154,12 @@ export async function gradeRubricSubmissionAs(
 ): Promise<RubricPassResult> {
   assertStaff(viewer);
   const rubric = readRubric(form);
-  const model = modelSchema.parse(form.get("model"));
+  const choice = readChoice(form);
   const pdf = await readSubmission(form);
-  return finish(viewer, await runRubricGrade(rubric, pdf, model, invoke));
+  return finish(viewer, await runRubricGrade(rubric, pdf, choice, invoke));
 }
 
-/** The second pass, on GPT-6 Luna, with the first pass's scores to check. */
+/** The second pass, with the first pass's scores to check. */
 export async function reviewRubricGradeAs(
   viewer: AuthUser,
   form: FormData,
@@ -144,9 +167,13 @@ export async function reviewRubricGradeAs(
 ): Promise<RubricPassResult> {
   assertStaff(viewer);
   const rubric = readRubric(form);
+  const choice = readChoice(form);
   const firstPass = readFirstPass(form, rubric);
   const pdf = await readSubmission(form);
-  return finish(viewer, await runRubricReview(rubric, pdf, firstPass, invoke));
+  return finish(
+    viewer,
+    await runRubricReview(rubric, pdf, firstPass, choice, invoke)
+  );
 }
 
 export async function gradeRubricSubmissionForCurrentUser(form: FormData) {

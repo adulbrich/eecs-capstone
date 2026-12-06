@@ -2,10 +2,7 @@ import { test } from "@fast-check/vitest";
 import { describe, expect, it, vi } from "vitest";
 import type { MantleResponse } from "#/lib/_internal/bedrock-mantle";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
-import {
-  MAX_SCORE_COMMENT_LENGTH,
-  RUBRIC_REVIEW_MODEL,
-} from "#/lib/rubric-test";
+import { MAX_SCORE_COMMENT_LENGTH } from "#/lib/rubric-test";
 import {
   strayBrackets,
   tagBreakingText,
@@ -16,7 +13,6 @@ import {
   GRADE_INSTRUCTIONS,
   parseScores,
   REVIEW_INSTRUCTIONS,
-  RUBRIC_REASONING_EFFORT,
   rubricSource,
   runRubricGrade,
   runRubricReview,
@@ -246,23 +242,23 @@ describe("runRubricGrade", () => {
     const run = await runRubricGrade(
       RUBRIC,
       "JVBERi0=",
-      "openai.gpt-6.2-sol",
+      { model: "openai.gpt-6.2-sol", effort: "high" },
       invoke
     );
     expect(run).toMatchObject({
       called: true,
       outcome: "ok",
       model: "openai.gpt-6.2-sol",
-      reasoningEffort: RUBRIC_REASONING_EFFORT,
+      reasoningEffort: "high",
       usage: { inputTokens: 2000, outputTokens: 300, reasoningTokens: 100 },
-      result: { model: "openai.gpt-6.2-sol", total: 5.83 },
+      result: { model: "openai.gpt-6.2-sol", effort: "high", total: 5.83 },
     });
     const body = invoke.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(body).toMatchObject({
       model: "openai.gpt-6.2-sol",
       instructions: GRADE_INSTRUCTIONS,
       store: false,
-      reasoning: { effort: "medium" },
+      reasoning: { effort: "high" },
       tool_choice: { type: "function", name: SCORE_TOOL_NAME },
       tools: [{ name: SCORE_TOOL_NAME, strict: true }],
       input: [
@@ -286,7 +282,7 @@ describe("runRubricGrade", () => {
     const run = await runRubricGrade(
       RUBRIC,
       "JVBERi0=",
-      "openai.gpt-6-luna",
+      { model: "openai.gpt-6-luna", effort: "medium" },
       () =>
         Promise.reject(new Error("Bedrock Mantle returned 400: secret detail"))
     );
@@ -305,7 +301,7 @@ describe("runRubricGrade", () => {
     const run = await runRubricGrade(
       RUBRIC,
       "JVBERi0=",
-      "openai.gpt-6-luna",
+      { model: "openai.gpt-6-luna", effort: "medium" },
       () => Promise.resolve(toolResponse(GOOD, "incomplete"))
     );
     expect(run.outcome).toBe("truncated");
@@ -316,7 +312,7 @@ describe("runRubricGrade", () => {
 });
 
 describe("runRubricReview", () => {
-  it("runs on the reviewer with the first pass beside the rubric", async () => {
+  it("runs on the review model and effort picked, with the first pass beside the rubric", async () => {
     const invoke = vi.fn(async (_body: Record<string, unknown>) =>
       toolResponse(GOOD)
     );
@@ -324,14 +320,25 @@ describe("runRubricReview", () => {
       { criterionId: "c1", points: 5, comment: "Fine." },
       { criterionId: "c2", points: 5, comment: "Fine." },
     ];
-    const run = await runRubricReview(RUBRIC, "JVBERi0=", firstPass, invoke);
-    expect(run.model).toBe(RUBRIC_REVIEW_MODEL);
+    const run = await runRubricReview(
+      RUBRIC,
+      "JVBERi0=",
+      firstPass,
+      { model: "openai.gpt-6.1-terra", effort: "low" },
+      invoke
+    );
+    expect(run).toMatchObject({
+      model: "openai.gpt-6.1-terra",
+      reasoningEffort: "low",
+    });
     const body = invoke.mock.calls[0]?.[0] as unknown as {
       input: [{ content: [{ text: string }] }];
       instructions: string;
       model: string;
+      reasoning: { effort: string };
     };
-    expect(body.model).toBe(RUBRIC_REVIEW_MODEL);
+    expect(body.model).toBe("openai.gpt-6.1-terra");
+    expect(body.reasoning.effort).toBe("low");
     expect(body.instructions).toBe(REVIEW_INSTRUCTIONS);
     expect(body.input[0].content[0].text).toBe(
       `${rubricSource(RUBRIC)}\n\n${firstPassSource(firstPass)}`

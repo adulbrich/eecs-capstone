@@ -821,7 +821,7 @@ The model cards mention `input_file` only for `bedrock-runtime`, but Mantle take
 
 ### GPT-6.2 Sol and Astra refuse `none` as a reasoning effort
 
-They 400 with `unsupported_value`; GPT-6 Luna and 6.1 Terra take it, and all four take `low` through `max`. An effort that may reach any model is `medium` (`RUBRIC_REASONING_EFFORT`).
+They 400 with `unsupported_value`; GPT-6 Luna and 6.1 Terra take it, and all four take `low` through `max`. The rubric test offers `none` only on the models that take it (`RUBRIC_TEST_MODELS`), and the server refuses any other pair before the call.
 
 ### Reasoning models reject sampling parameters and spend the output budget
 

@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { FileText, Upload, X } from "lucide-react";
+import { FileText, TriangleAlert, Upload, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { ExportCsvButton } from "#/components/export-csv-button";
 import { useFilePicker } from "#/components/placement/file-picker-button";
+import { PassPicker } from "#/components/rubric-test/pass-picker";
 import { SubmissionCard } from "#/components/rubric-test/submission-card";
 import { useRubricTestRun } from "#/components/rubric-test/use-rubric-test-run";
 import {
@@ -29,15 +30,15 @@ import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { parseCanvasRubricCsv } from "#/lib/canvas-rubric";
 import { errorMessage } from "#/lib/error-message";
 import { pageTitle } from "#/lib/page-title";
-import type { RubricTestModel } from "#/lib/rubric-test";
+import type { RubricPassChoice } from "#/lib/rubric-test";
 import {
   MAX_RUBRIC_FILE_BYTES,
   MAX_SUBMISSION_BYTES,
   MAX_SUBMISSIONS,
-  RUBRIC_REVIEW_MODEL,
-  RUBRIC_TEST_MODELS,
+  RECOMMENDED_GRADING,
+  RECOMMENDED_REVIEW,
+  rubricPassLabel,
   rubricTestCsv,
-  rubricTestModelLabel,
 } from "#/lib/rubric-test";
 
 export const Route = createFileRoute("/_authed/admin/rubric-test")({
@@ -65,14 +66,14 @@ function RubricTestPage() {
   const [rubricFile, setRubricFile] = useState<LoadedRubricFile | null>(null);
   const [rubricError, setRubricError] = useState<string | null>(null);
   const [rubricName, setRubricName] = useState<string | null>(null);
-  const [model, setModel] = useState<RubricTestModel>("openai.gpt-6.2-sol");
+  const [grading, setGrading] = useState<RubricPassChoice>(RECOMMENDED_GRADING);
+  const [review, setReview] = useState<RubricPassChoice>(RECOMMENDED_REVIEW);
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [fileNotice, setFileNotice] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const { retry, run, running, start } = useRubricTestRun();
   const pdfInput = useRef<HTMLInputElement>(null);
   const rubricSelectId = useId();
-  const modelSelectId = useId();
 
   const rubricPicker = useFilePicker({
     accept: ".csv,text/csv",
@@ -137,7 +138,7 @@ function RubricTestPage() {
     }
     setStartError(null);
     start(
-      { model, rubric, rubricCsv: rubricFile.csv },
+      { grading, review, rubric, rubricCsv: rubricFile.csv },
       files.map((picked) => picked.file)
     );
   }
@@ -160,10 +161,9 @@ function RubricTestPage() {
       <h1 className="mt-2 text-2xl font-semibold">Rubric test</h1>
       <p className="text-muted-foreground mt-1 max-w-prose text-sm">
         Grade sample PDFs against a Canvas rubric to see how it scores them.
-        Each PDF is graded by the model you pick, then{" "}
-        {rubricTestModelLabel(RUBRIC_REVIEW_MODEL)} rereads it and checks every
-        score. Results are not saved: they are gone when you leave this page, so
-        export them to keep a copy.
+        Each PDF is graded by one model, then a second model rereads it and
+        checks every score. Results are not saved: they are gone when you leave
+        this page, so export them to keep a copy.
       </p>
 
       <Card className="mt-4 space-y-4 p-4">
@@ -200,26 +200,6 @@ function RubricTestPage() {
               </Select>
             </div>
           )}
-          <div className="min-w-48">
-            <Label className="mb-1.5" htmlFor={modelSelectId}>
-              Grading model
-            </Label>
-            <Select
-              onValueChange={(value) => setModel(value as RubricTestModel)}
-              value={model}
-            >
-              <SelectTrigger className="w-full" id={modelSelectId}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {RUBRIC_TEST_MODELS.map((option) => (
-                  <SelectItem key={option.id} value={option.id}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
         </div>
         <FieldError message={rubricError ?? rubricPicker.error} />
         {rubric && (
@@ -230,8 +210,50 @@ function RubricTestPage() {
           </p>
         )}
 
+        <div className="flex flex-wrap gap-x-6 gap-y-3">
+          <PassPicker
+            name="Grading"
+            onChange={setGrading}
+            recommended={RECOMMENDED_GRADING}
+            value={grading}
+          />
+          <PassPicker
+            name="Review"
+            onChange={setReview}
+            recommended={RECOMMENDED_REVIEW}
+            value={review}
+          />
+        </div>
+        <p className="text-muted-foreground -mt-2 text-xs">
+          Higher effort reads more closely, takes longer and costs more, and
+          each pass must finish within 60 seconds.
+        </p>
+
         <div>
           <p className="mb-1.5 text-sm font-medium">Submissions</p>
+          {/* The PDFs go to a third-party model, and FERPA forbids sending
+              student education records there, so the page says so before
+              anything is uploaded. */}
+          <div
+            className="mb-3 rounded-md border px-3 py-2.5 text-sm"
+            role="note"
+            style={{
+              backgroundColor: "var(--status-warning-bg)",
+              borderColor:
+                "color-mix(in srgb, var(--status-warning) 35%, transparent)",
+              color: "var(--status-warning)",
+            }}
+          >
+            <p className="flex items-center gap-1.5 font-medium">
+              <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+              No personally identifiable information
+            </p>
+            <p className="mt-1">
+              FERPA protects student records, so these PDFs must not contain
+              any. Upload samples you wrote, with no student names, ID numbers,
+              email addresses, grades or other details that identify a student.
+            </p>
+          </div>
           <Button
             onClick={() => pdfInput.current?.click()}
             size="sm"
@@ -307,7 +329,8 @@ function RubricTestPage() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <p className="text-muted-foreground text-sm">
               {run.config.rubric.name}, graded by{" "}
-              {rubricTestModelLabel(run.config.model)}.
+              {rubricPassLabel(run.config.grading)}, reviewed by{" "}
+              {rubricPassLabel(run.config.review)}.
             </p>
             <ExportCsvButton
               filename="rubric-test"

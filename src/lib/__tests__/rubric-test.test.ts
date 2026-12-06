@@ -1,7 +1,51 @@
 import { describe, expect, it } from "vitest";
+import { MANTLE_REASONING_EFFORTS } from "#/lib/_internal/bedrock-mantle";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import type { RubricPassResult } from "#/lib/rubric-test";
-import { rubricTestCsv } from "#/lib/rubric-test";
+import {
+  RECOMMENDED_GRADING,
+  RECOMMENDED_REVIEW,
+  RUBRIC_TEST_EFFORT_IDS,
+  RUBRIC_TEST_MODELS,
+  rubricPassLabel,
+  rubricTestCsv,
+  rubricTestEfforts,
+} from "#/lib/rubric-test";
+
+describe("rubric test choices", () => {
+  it("offers exactly the efforts Mantle takes", () => {
+    expect(RUBRIC_TEST_EFFORT_IDS).toEqual([...MANTLE_REASONING_EFFORTS]);
+  });
+
+  it("offers none only on the models that take it", () => {
+    expect(
+      Object.fromEntries(
+        RUBRIC_TEST_MODELS.map((model) => [
+          model.id,
+          rubricTestEfforts(model.id).includes("none"),
+        ])
+      )
+    ).toEqual({
+      "openai.gpt-6-luna": true,
+      "openai.gpt-6.1-terra": true,
+      "openai.gpt-6.2-sol": false,
+      "openai.gpt-6.2-astra": false,
+    });
+  });
+
+  it.each([
+    ["grading", RECOMMENDED_GRADING],
+    ["review", RECOMMENDED_REVIEW],
+  ])("recommends a %s effort its model takes", (_, choice) => {
+    expect(rubricTestEfforts(choice.model)).toContain(choice.effort);
+  });
+
+  it("names a pass by model and effort", () => {
+    expect(
+      rubricPassLabel({ model: "openai.gpt-6.2-sol", effort: "xhigh" })
+    ).toBe("GPT-6.2 Sol at extra high effort");
+  });
+});
 
 const RUBRIC: CanvasRubric = {
   name: "Lab 3",
@@ -28,6 +72,7 @@ const RUBRIC: CanvasRubric = {
 
 const FIRST: RubricPassResult = {
   model: "openai.gpt-6.2-sol",
+  effort: "medium",
   total: 5,
   scores: [
     { criterionId: "c1", points: 5, comment: "First c1." },
@@ -37,6 +82,7 @@ const FIRST: RubricPassResult = {
 
 const REVIEWED: RubricPassResult = {
   model: "openai.gpt-6-luna",
+  effort: "high",
   total: 6,
   scores: [
     { criterionId: "c1", points: 5, comment: "Reviewed c1." },
@@ -53,9 +99,9 @@ describe("rubricTestCsv", () => {
       },
     ]);
     expect(csv.split("\r\n")).toEqual([
-      "File,Criterion,Points possible,First pass,Reviewed,Changed,Comment,Grading model,Reviewer",
-      "a.pdf,Method,5,5,5,,Reviewed c1.,GPT-6.2 Sol,GPT-6 Luna",
-      'a.pdf,Table,5,0,1,yes,"Reviewed c2, with a comma.",GPT-6.2 Sol,GPT-6 Luna',
+      "File,Criterion,Points possible,First pass,Reviewed,Changed,Comment,Grading model,Grading effort,Reviewer,Review effort",
+      "a.pdf,Method,5,5,5,,Reviewed c1.,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
+      'a.pdf,Table,5,0,1,yes,"Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
     ]);
   });
 
@@ -69,8 +115,8 @@ describe("rubricTestCsv", () => {
       { fileName: "d.pdf", status: { phase: "grading" } },
     ]);
     expect(csv.split("\r\n").slice(1)).toEqual([
-      "b.pdf,Method,5,5,,,First c1.,GPT-6.2 Sol,",
-      "b.pdf,Table,5,0,,,First c2.,GPT-6.2 Sol,",
+      "b.pdf,Method,5,5,,,First c1.,GPT-6.2 Sol,Medium,,",
+      "b.pdf,Table,5,0,,,First c2.,GPT-6.2 Sol,Medium,,",
     ]);
   });
 });

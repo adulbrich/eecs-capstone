@@ -8,28 +8,23 @@ import { redactQueryError } from "#/lib/_internal/redact-query-error";
 import type { ReviewOutcome } from "#/lib/ai-review-limits";
 import { escapeAngleBrackets } from "#/lib/angle-brackets";
 import type { CanvasRubric, RubricCriterion } from "#/lib/canvas-rubric";
-import type { CriterionScore, RubricPassResult } from "#/lib/rubric-test";
-import {
-  MAX_SCORE_COMMENT_LENGTH,
-  RUBRIC_REVIEW_MODEL,
+import type {
+  CriterionScore,
+  RubricPassChoice,
+  RubricPassResult,
 } from "#/lib/rubric-test";
+import { MAX_SCORE_COMMENT_LENGTH } from "#/lib/rubric-test";
 
 /**
  * The rubric test's two Mantle calls. The grading pass scores one PDF against
- * a Canvas rubric on the model staff picked; the review pass hands the same
- * PDF, the rubric and the first pass's scores to GPT-6 Luna, which keeps or
- * corrects each one. Both answer through one tool whose schema is built from
+ * a Canvas rubric; the review pass hands the same PDF, the rubric and the
+ * first pass's scores to a second model, which keeps or corrects each one.
+ * Staff pick the model and effort of each pass. Both answer through one tool whose schema is built from
  * the rubric, so every criterion is scored exactly once and a non-range
  * criterion can only take one of its ratings' points.
  */
 
 export const SCORE_TOOL_NAME = "record_rubric_scores";
-
-/**
- * Every offered model accepts it, as probed on 2026-12-05; GPT-6.2 Sol and
- * Astra refuse `none`.
- */
-export const RUBRIC_REASONING_EFFORT = "medium";
 
 /** Reasoning spends this before the answer, which is a comment a criterion. */
 const MAX_OUTPUT_TOKENS = 16_384;
@@ -168,7 +163,7 @@ export function parseScores(
 ): CriterionScore[] {
   if (response.status === "incomplete") {
     throw new Error(
-      "The grader ran out of room before it finished. Try again, or split the PDF."
+      "The grader ran out of room before it finished. Try a lower effort, or split the PDF."
     );
   }
   const call = findToolCall(response.output ?? [], SCORE_TOOL_NAME);
@@ -225,8 +220,8 @@ export interface RubricRun {
 }
 
 interface PassRequest {
+  choice: RubricPassChoice;
   instructions: string;
-  model: string;
   pdfBase64: string;
   rubric: CanvasRubric;
   source: string;
@@ -236,15 +231,12 @@ async function runPass(
   request: PassRequest,
   invoke: ResponsesFn
 ): Promise<RubricRun> {
-  const base = {
-    called: true,
-    model: request.model,
-    reasoningEffort: RUBRIC_REASONING_EFFORT,
-  };
+  const { effort, model } = request.choice;
+  const base = { called: true, model, reasoningEffort: effort };
   let response: MantleResponse;
   try {
     response = await invoke({
-      model: request.model,
+      model,
       instructions: request.instructions,
       input: [
         {
@@ -263,7 +255,7 @@ async function runPass(
       ],
       tools: [scoreTool(request.rubric)],
       tool_choice: { type: "function", name: SCORE_TOOL_NAME },
-      reasoning: { effort: RUBRIC_REASONING_EFFORT },
+      reasoning: { effort },
       max_output_tokens: MAX_OUTPUT_TOKENS,
       // A submission can be a student's work; retain nothing.
       store: false,
@@ -284,7 +276,7 @@ async function runPass(
       ...base,
       usage,
       outcome: "ok",
-      result: { model: request.model, scores, total: totalPoints(scores) },
+      result: { model, effort, scores, total: totalPoints(scores) },
     };
   } catch (error) {
     console.error("Rubric test answer refused", redactQueryError(error));
@@ -301,13 +293,13 @@ async function runPass(
 export function runRubricGrade(
   rubric: CanvasRubric,
   pdfBase64: string,
-  model: string,
+  choice: RubricPassChoice,
   invoke: ResponsesFn = mantleResponses
 ): Promise<RubricRun> {
   return runPass(
     {
+      choice,
       instructions: GRADE_INSTRUCTIONS,
-      model,
       pdfBase64,
       rubric,
       source: rubricSource(rubric),
@@ -320,12 +312,13 @@ export function runRubricReview(
   rubric: CanvasRubric,
   pdfBase64: string,
   firstPass: CriterionScore[],
+  choice: RubricPassChoice,
   invoke: ResponsesFn = mantleResponses
 ): Promise<RubricRun> {
   return runPass(
     {
+      choice,
       instructions: REVIEW_INSTRUCTIONS,
-      model: RUBRIC_REVIEW_MODEL,
       pdfBase64,
       rubric,
       source: `${rubricSource(rubric)}\n\n${firstPassSource(firstPass)}`,

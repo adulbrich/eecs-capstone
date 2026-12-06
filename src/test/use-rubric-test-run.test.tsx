@@ -20,7 +20,8 @@ afterEach(() => {
 });
 
 const CONFIG: RunConfig = {
-  model: "openai.gpt-6.2-sol",
+  grading: { model: "openai.gpt-6.2-sol", effort: "high" },
+  review: { model: "openai.gpt-6.1-terra", effort: "low" },
   rubricCsv: "csv text",
   rubric: {
     name: "Lab 3",
@@ -40,17 +41,22 @@ const CONFIG: RunConfig = {
 
 const FIRST: RubricPassResult = {
   model: "openai.gpt-6.2-sol",
+  effort: "high",
   total: 5,
   scores: [{ criterionId: "c1", points: 5, comment: "Fine." }],
 };
-const REVIEWED: RubricPassResult = { ...FIRST, model: "openai.gpt-6-luna" };
+const REVIEWED: RubricPassResult = {
+  ...FIRST,
+  model: "openai.gpt-6.1-terra",
+  effort: "low",
+};
 
 function pdf(name: string) {
   return new File(["%PDF-"], name, { type: "application/pdf" });
 }
 
 describe("useRubricTestRun", () => {
-  it("grades then reviews each PDF, sending the first pass to the review", async () => {
+  it("grades then reviews each PDF, each pass on its own model and effort", async () => {
     grade.mockResolvedValue(FIRST);
     review.mockResolvedValue(REVIEWED);
     const { result } = renderHook(() => useRubricTestRun());
@@ -64,7 +70,10 @@ describe("useRubricTestRun", () => {
     expect(gradeForm.get("rubric")).toBe("csv text");
     expect(gradeForm.get("rubricName")).toBe("Lab 3");
     expect(gradeForm.get("model")).toBe("openai.gpt-6.2-sol");
+    expect(gradeForm.get("effort")).toBe("high");
     const reviewForm = review.mock.calls[0]?.[0] as FormData;
+    expect(reviewForm.get("model")).toBe("openai.gpt-6.1-terra");
+    expect(reviewForm.get("effort")).toBe("low");
     expect(JSON.parse(String(reviewForm.get("firstPass")))).toEqual(
       FIRST.scores
     );

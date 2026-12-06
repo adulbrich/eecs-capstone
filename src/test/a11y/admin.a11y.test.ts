@@ -97,6 +97,7 @@ test("admin analytics dashboard, one program selected", async ({ page }) => {
 async function answerRubricPasses(page: Page): Promise<void> {
   const first = {
     model: "openai.gpt-6.2-sol",
+    effort: "medium",
     total: 7.5,
     scores: [
       {
@@ -158,6 +159,12 @@ test("admin rubric test, a graded and reviewed PDF", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Rubric test" })
   ).toBeVisible();
+  await expect(
+    page.getByText("No personally identifiable information")
+  ).toBeVisible();
+  await expect(page.getByLabel("Review model")).toHaveText(
+    "GPT-6 Luna (recommended)"
+  );
   await checkA11y(page);
 
   await page

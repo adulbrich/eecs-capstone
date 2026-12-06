@@ -71,6 +71,7 @@ function gradeForm(overrides: Record<string, string | Blob> = {}) {
     rubric: RUBRIC_CSV,
     rubricName: "Lab 3 Report",
     model: "openai.gpt-6.2-sol",
+    effort: "medium",
     submission: PDF,
     ...overrides,
   });
@@ -106,6 +107,12 @@ describe("gradeRubricSubmissionAs", () => {
 
   it.each([
     ["a model off the list", { model: "openai.gpt-4o" }, ""],
+    ["an effort off the list", { effort: "minimal" }, ""],
+    [
+      "an effort the model refuses",
+      { effort: "none" },
+      "GPT-6.2 Sol does not take none effort.",
+    ],
     ["a rubric not in the file", { rubricName: "Nope" }, "not in the file"],
     [
       "a file that is not a PDF",
@@ -131,19 +138,28 @@ describe("reviewRubricGradeAs", () => {
     ...score,
   }));
 
-  it("reviews on GPT-6 Luna and meters the second pass too", async () => {
+  it("reviews on the model and effort sent, and meters the second pass too", async () => {
     const staff = await makeUser("rubric-review@x.test", "instructor");
     const result = await reviewRubricGradeAs(
       staff,
-      gradeForm({ firstPass: JSON.stringify(firstPass) }),
+      gradeForm({
+        model: "openai.gpt-6-luna",
+        effort: "none",
+        firstPass: JSON.stringify(firstPass),
+      }),
       invoke
     );
-    expect(result.model).toBe("openai.gpt-6-luna");
+    expect(result).toMatchObject({
+      model: "openai.gpt-6-luna",
+      effort: "none",
+    });
     const rows = await db
       .select()
       .from(aiReviewUsage)
       .where(eq(aiReviewUsage.userId, staff.id));
-    expect(rows.map((row) => row.model)).toEqual(["openai.gpt-6-luna"]);
+    expect(rows.map((row) => [row.model, row.reasoningEffort])).toEqual([
+      ["openai.gpt-6-luna", "none"],
+    ]);
   });
 
   it("refuses first-pass scores that do not match the rubric", async () => {

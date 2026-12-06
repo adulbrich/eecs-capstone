@@ -12,7 +12,7 @@ import {
 } from "#/components/ui/table";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import type { CriterionScore, SubmissionStatus } from "#/lib/rubric-test";
-import { rubricTestModelLabel } from "#/lib/rubric-test";
+import { rubricPassLabel } from "#/lib/rubric-test";
 import { cn } from "#/lib/utils";
 
 const PHASE_LABEL: Record<SubmissionStatus["phase"], string> = {
@@ -111,9 +111,8 @@ export function SubmissionCard({
             <h2 className="truncate text-base font-semibold">{fileName}</h2>
             {first && (
               <p className="text-muted-foreground text-xs">
-                Graded by {rubricTestModelLabel(first.model)}
-                {reviewed &&
-                  `, reviewed by ${rubricTestModelLabel(reviewed.model)}`}
+                Graded by {rubricPassLabel(first)}
+                {reviewed && `, reviewed by ${rubricPassLabel(reviewed)}`}
               </p>
             )}
           </div>

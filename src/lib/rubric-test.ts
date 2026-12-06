@@ -1,7 +1,8 @@
 /**
- * What the rubric test page and its two server functions share: the models a
- * staff member may pick, the reviewer, the upload bounds and the result
- * shapes. Client-safe; the prompts live in `rubric-test-core.ts`.
+ * What the rubric test page and its two server functions share: the models
+ * and efforts a staff member may pick for each pass, the recommended choices,
+ * the upload bounds and the result shapes. Client-safe; the prompts live in
+ * `rubric-test-core.ts`.
  */
 
 import type { CanvasRubric } from "#/lib/canvas-rubric";
@@ -9,16 +10,39 @@ import type { CsvColumn } from "#/lib/csv";
 import { toCsv } from "#/lib/csv";
 
 /**
- * The grading pass's choices, as Bedrock Mantle names them. Every one is
- * served under `/openai/v1` in us-east-1, the region the app's other Mantle
- * calls already use. There is no GPT-6.2 Luna or Terra, so each tier's newest
- * model is offered.
+ * Mantle's `reasoning.effort` values, cheapest first. A contract test holds
+ * this list to `MANTLE_REASONING_EFFORTS`, which is server-only.
+ */
+export const RUBRIC_TEST_EFFORTS = [
+  { id: "none", label: "None" },
+  { id: "low", label: "Low" },
+  { id: "medium", label: "Medium" },
+  { id: "high", label: "High" },
+  { id: "xhigh", label: "Extra high" },
+  { id: "max", label: "Max" },
+] as const;
+
+export type RubricTestEffort = (typeof RUBRIC_TEST_EFFORTS)[number]["id"];
+
+export const RUBRIC_TEST_EFFORT_IDS = RUBRIC_TEST_EFFORTS.map(
+  (effort) => effort.id
+) as [RubricTestEffort, ...RubricTestEffort[]];
+
+const ANY_EFFORT = RUBRIC_TEST_EFFORT_IDS;
+const NOT_NONE = RUBRIC_TEST_EFFORT_IDS.filter((effort) => effort !== "none");
+
+/**
+ * The models either pass may run on, as Bedrock Mantle names them, with the
+ * efforts each accepts (probed 2026-12-05: 6.2 Sol and Astra refuse `none`).
+ * Every one is served under `/openai/v1` in us-east-1, the region the app's
+ * other Mantle calls already use. There is no GPT-6.2 Luna or Terra, so each
+ * tier's newest model is offered.
  */
 export const RUBRIC_TEST_MODELS = [
-  { id: "openai.gpt-6-luna", label: "GPT-6 Luna" },
-  { id: "openai.gpt-6.1-terra", label: "GPT-6.1 Terra" },
-  { id: "openai.gpt-6.2-sol", label: "GPT-6.2 Sol" },
-  { id: "openai.gpt-6.2-astra", label: "GPT-6.2 Astra" },
+  { id: "openai.gpt-6-luna", label: "GPT-6 Luna", efforts: ANY_EFFORT },
+  { id: "openai.gpt-6.1-terra", label: "GPT-6.1 Terra", efforts: ANY_EFFORT },
+  { id: "openai.gpt-6.2-sol", label: "GPT-6.2 Sol", efforts: NOT_NONE },
+  { id: "openai.gpt-6.2-astra", label: "GPT-6.2 Astra", efforts: NOT_NONE },
 ] as const;
 
 export type RubricTestModel = (typeof RUBRIC_TEST_MODELS)[number]["id"];
@@ -27,11 +51,48 @@ export const RUBRIC_TEST_MODEL_IDS = RUBRIC_TEST_MODELS.map(
   (model) => model.id
 ) as [RubricTestModel, ...RubricTestModel[]];
 
-/** The second pass always runs on Luna, whatever graded the first. */
-export const RUBRIC_REVIEW_MODEL: RubricTestModel = "openai.gpt-6-luna";
+/** What one pass runs on. */
+export interface RubricPassChoice {
+  effort: RubricTestEffort;
+  model: RubricTestModel;
+}
+
+/**
+ * The page's defaults, labelled as recommended. Medium is the effort the live
+ * run on 2026-12-05 used: Sol graded and Luna reviewed a 3-page PDF in under
+ * 4 s each, which leaves room under the 60 s limit for a longer PDF. Luna
+ * reviews because it is the model the review was asked for.
+ */
+export const RECOMMENDED_GRADING: RubricPassChoice = {
+  model: "openai.gpt-6.2-sol",
+  effort: "medium",
+};
+export const RECOMMENDED_REVIEW: RubricPassChoice = {
+  model: "openai.gpt-6-luna",
+  effort: "medium",
+};
 
 export function rubricTestModelLabel(id: string): string {
   return RUBRIC_TEST_MODELS.find((model) => model.id === id)?.label ?? id;
+}
+
+export function rubricTestEffortLabel(id: string): string {
+  return RUBRIC_TEST_EFFORTS.find((effort) => effort.id === id)?.label ?? id;
+}
+
+/** The efforts `model` accepts, in `RUBRIC_TEST_EFFORTS` order. */
+export function rubricTestEfforts(model: string): readonly RubricTestEffort[] {
+  return (
+    RUBRIC_TEST_MODELS.find((option) => option.id === model)?.efforts ?? []
+  );
+}
+
+/** "GPT-6.2 Sol at medium effort", for the page and the CSV alike. */
+export function rubricPassLabel(result: {
+  effort: string;
+  model: string;
+}): string {
+  return `${rubricTestModelLabel(result.model)} at ${rubricTestEffortLabel(result.effort).toLowerCase()} effort`;
 }
 
 /**
@@ -57,6 +118,7 @@ export interface CriterionScore {
 }
 
 export interface RubricPassResult {
+  effort: string;
   model: string;
   scores: CriterionScore[];
   total: number;
@@ -80,8 +142,10 @@ interface CsvRow {
   criterion: string;
   fileName: string;
   firstPass: number;
+  gradingEffort: string;
   gradingModel: string;
   pointsPossible: number;
+  reviewEffort: string;
   reviewed: number | null;
   reviewer: string;
 }
@@ -99,7 +163,9 @@ const CSV_COLUMNS: CsvColumn<CsvRow>[] = [
   },
   { header: "Comment", value: (row) => row.comment },
   { header: "Grading model", value: (row) => row.gradingModel },
+  { header: "Grading effort", value: (row) => row.gradingEffort },
   { header: "Reviewer", value: (row) => row.reviewer },
+  { header: "Review effort", value: (row) => row.reviewEffort },
 ];
 
 /**
@@ -128,7 +194,9 @@ export function rubricTestCsv(
         reviewed: reviewedScore?.points ?? null,
         comment: reviewedScore?.comment ?? firstScore?.comment ?? "",
         gradingModel: rubricTestModelLabel(first.model),
+        gradingEffort: rubricTestEffortLabel(first.effort),
         reviewer: reviewed ? rubricTestModelLabel(reviewed.model) : "",
+        reviewEffort: reviewed ? rubricTestEffortLabel(reviewed.effort) : "",
       };
     });
   });

@@ -2,19 +2,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { errorMessage } from "#/lib/error-message";
 import type {
+  RubricPassChoice,
   RubricPassResult,
-  RubricTestModel,
   SubmissionStatus,
 } from "#/lib/rubric-test";
 import { gradeRubricSubmission, reviewRubricGrade } from "#/server/rubric-test";
 
 /**
  * What a run was started with. Kept with the run rather than read from the
- * form, so changing the rubric or the model after a run neither relabels its
- * results nor sends a retry against a rubric its first pass never saw.
+ * form, so changing the rubric, a model or an effort after a run neither
+ * relabels its results nor sends a retry against a rubric its first pass
+ * never saw.
  */
 export interface RunConfig {
-  model: RubricTestModel;
+  grading: RubricPassChoice;
+  review: RubricPassChoice;
   rubric: CanvasRubric;
   rubricCsv: string;
 }
@@ -37,11 +39,16 @@ export interface Run {
  */
 const CONCURRENCY = 3;
 
-function formFor(config: RunConfig, file: File): FormData {
+function formFor(
+  config: RunConfig,
+  choice: RubricPassChoice,
+  file: File
+): FormData {
   const form = new FormData();
   form.set("rubric", config.rubricCsv);
   form.set("rubricName", config.rubric.name);
-  form.set("model", config.model);
+  form.set("model", choice.model);
+  form.set("effort", choice.effort);
   form.set("submission", file);
   return form;
 }
@@ -83,14 +90,14 @@ export function useRubricTestRun() {
         if (!first) {
           update(item.id, { phase: "grading" });
           first = await gradeRubricSubmission({
-            data: formFor(config, item.file),
+            data: formFor(config, config.grading, item.file),
           });
         }
         if (!mountedRef.current) {
           return;
         }
         update(item.id, { phase: "reviewing", first });
-        const form = formFor(config, item.file);
+        const form = formFor(config, config.review, item.file);
         form.set("firstPass", JSON.stringify(first.scores));
         const reviewed = await reviewRubricGrade({ data: form });
         update(item.id, { phase: "done", first, reviewed });
