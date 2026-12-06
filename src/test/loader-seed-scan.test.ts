@@ -211,6 +211,13 @@ const CENSUS = new Map<string, { class: SeedClass; why: string }>([
     },
   ],
   [
+    "src/components/rubric-test/canned-comments-editor.tsx: useRef({draft, rubric})",
+    {
+      class: "D",
+      why: "the draft and rubric as of the last render, which a generated set checks before it lands; from a file staff picked, and the page has no loader",
+    },
+  ],
+  [
     "src/components/admin-data-table.tsx: useRef(open)",
     {
       class: "D",
