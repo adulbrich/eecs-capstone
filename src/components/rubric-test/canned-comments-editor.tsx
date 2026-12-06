@@ -1,6 +1,6 @@
 import { Check, Plus, Sparkles, Trash2, Upload, X } from "lucide-react";
 import type * as React from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/confirm-dialog";
 import { ExportCsvButton } from "#/components/export-csv-button";
 import { useFilePicker } from "#/components/placement/file-picker-button";
@@ -10,13 +10,13 @@ import { FieldError } from "#/components/ui/field";
 import { Label } from "#/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "#/components/ui/radio-group";
 import { Textarea } from "#/components/ui/textarea";
-import type { CannedCommentMode, CannedComments } from "#/lib/canned-comments";
+import type { CannedCommentMode, CannedDraft } from "#/lib/canned-comments";
 import {
+  cannedCommentCount,
   cannedCommentProblem,
   cannedCommentsCsv,
   MAX_CANNED_COMMENTS,
   MAX_CANNED_COMMENTS_FILE_BYTES,
-  normalizeCannedComment,
   parseCannedCommentsCsv,
 } from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
@@ -25,23 +25,6 @@ import type { RubricPassChoice } from "#/lib/rubric-test";
 import { rubricTestModelLabel } from "#/lib/rubric-test";
 import { useAction } from "#/lib/use-action";
 import { generateCannedComments } from "#/server/rubric-test";
-
-/**
- * The comments on the page. A generated or loaded set is a draft until staff
- * accept it, and only an accepted set grades (#932); editing an accepted set
- * by hand keeps it accepted, since the edit is the review.
- */
-export interface CannedDraft {
-  accepted: boolean;
-  comments: CannedComments;
-}
-
-/** Comments that are not blank, the ones a replace would lose. */
-export function cannedCommentCount(draft: CannedDraft | null): number {
-  return Object.values(draft?.comments ?? {})
-    .flat()
-    .filter((comment) => normalizeCannedComment(comment)).length;
-}
 
 const MODE_LABEL: Record<CannedCommentMode, string> = {
   mixed: "Canned comments, plus the grader's own words when none fits",
@@ -52,7 +35,7 @@ const MODE_LABEL: Record<CannedCommentMode, string> = {
  * Asks before an action replaces comments staff may have edited; with none to
  * lose, the button acts at once.
  */
-function Replacing({
+function AskBeforeReplacing({
   action,
   busyLabel,
   count,
@@ -103,9 +86,10 @@ export function CannedCommentsEditor({
   const modeId = useId();
   const count = cannedCommentCount(draft);
   // Generating with nothing to replace leaves the page live, so staff may
-  // import, edit or pick another rubric before the model answers.
+  // import, edit or pick another rubric before the model answers. A layout
+  // effect, so the ref is current before any later task reads it.
   const latest = useRef({ draft, rubric });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { draft, rubric };
   });
 
@@ -128,12 +112,17 @@ export function CannedCommentsEditor({
       );
     }
     onChange({ accepted: false, comments });
+    // The set replaced whatever a refused import left, so its error goes too.
+    setLoadError(null);
   }
 
   const picker = useFilePicker({
     accept: ".csv,text/csv",
     inputLabel: "Canned comments CSV file",
     onText: (text, fileName) => {
+      // The error line shows one message, so an earlier Generate's must not
+      // hide this file's.
+      generation.setError(null);
       setLoadError(null);
       if (
         new TextEncoder().encode(text).byteLength >
@@ -172,7 +161,7 @@ export function CannedCommentsEditor({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Replacing
+          <AskBeforeReplacing
             action="Generate comments"
             busyLabel="Generating..."
             count={count}
@@ -196,7 +185,7 @@ export function CannedCommentsEditor({
               </Button>
             )}
           />
-          <Replacing
+          <AskBeforeReplacing
             action="Import comments"
             busyLabel="Importing..."
             count={count}
@@ -219,24 +208,14 @@ export function CannedCommentsEditor({
               filename="canned-comments"
               load={() =>
                 Promise.resolve(
-                  cannedCommentsCsv(
-                    rubric,
-                    Object.fromEntries(
-                      Object.entries(draft?.comments ?? {}).map(
-                        ([id, comments]) => [
-                          id,
-                          comments.map(normalizeCannedComment).filter(Boolean),
-                        ]
-                      )
-                    )
-                  )
+                  cannedCommentsCsv(rubric, draft?.comments ?? {})
                 )
               }
               size="sm"
             />
           )}
           {draft && (
-            <Replacing
+            <AskBeforeReplacing
               action="Discard comments"
               busyLabel="Discarding..."
               count={count}

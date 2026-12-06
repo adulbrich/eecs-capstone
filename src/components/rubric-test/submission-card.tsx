@@ -94,7 +94,7 @@ export function SubmissionCard({
   retryDisabled,
   rubric,
   status,
-  usedSet,
+  gradedWithSet,
 }: {
   /** The handler that adds an own-words comment to the set, where it may. */
   addable: (criterionId: string, text: string) => (() => void) | null;
@@ -105,7 +105,7 @@ export function SubmissionCard({
   rubric: CanvasRubric;
   status: SubmissionStatus;
   /** Whether the run graded with canned comments. */
-  usedSet: boolean;
+  gradedWithSet: boolean;
 }) {
   const first = "first" in status ? status.first : undefined;
   const reviewed = status.phase === "done" ? status.reviewed : undefined;
@@ -155,9 +155,9 @@ export function SubmissionCard({
           <ScoreTable
             addable={addable}
             first={first.scores}
+            gradedWithSet={gradedWithSet}
             reviewed={reviewed?.scores}
             rubric={rubric}
-            usedSet={usedSet}
           />
         )}
       </section>
@@ -173,13 +173,13 @@ function ScoreTable({
   first,
   reviewed,
   rubric,
-  usedSet,
+  gradedWithSet,
 }: {
   addable: (criterionId: string, text: string) => (() => void) | null;
   first: CriterionScore[];
   reviewed: CriterionScore[] | undefined;
   rubric: CanvasRubric;
-  usedSet: boolean;
+  gradedWithSet: boolean;
 }) {
   return (
     <Table
@@ -217,8 +217,8 @@ function ScoreTable({
           const comments = shown && (
             <Comments
               add={shown.comment ? addable(criterion.id, shown.comment) : null}
+              gradedWithSet={gradedWithSet}
               score={shown}
-              usedSet={usedSet}
             />
           );
           const changed =
@@ -278,13 +278,13 @@ function ScoreTable({
 function Comments({
   add,
   score,
-  usedSet,
+  gradedWithSet,
 }: {
   add: (() => void) | null;
   score: CriterionScore;
-  usedSet: boolean;
+  gradedWithSet: boolean;
 }) {
-  if (!usedSet) {
+  if (!gradedWithSet) {
     return score.comment;
   }
   if (score.canned.length === 0 && !score.comment) {

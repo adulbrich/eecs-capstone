@@ -373,7 +373,8 @@ function RubricTestPage() {
                     run.items.map((item) => ({
                       fileName: item.file.name,
                       status: item.status,
-                    }))
+                    })),
+                    run.config.canned !== null
                   )
                 )
               }
@@ -383,12 +384,12 @@ function RubricTestPage() {
             <SubmissionCard
               addable={addable}
               fileName={item.file.name}
+              gradedWithSet={run.config.canned !== null}
               key={item.id}
               onRetry={() => retry(item)}
               retryDisabled={running}
               rubric={run.config.rubric}
               status={item.status}
-              usedSet={run.config.canned !== null}
             />
           ))}
         </div>

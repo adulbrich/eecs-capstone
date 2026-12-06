@@ -10,10 +10,9 @@ vi.mock("#/server/rubric-test", () => ({
   generateCannedComments: (args: { data: FormData }) => generate(args.data),
 }));
 
-import type { CannedDraft } from "#/components/rubric-test/canned-comments-editor";
 import { CannedCommentsEditor } from "#/components/rubric-test/canned-comments-editor";
 import { RubricFileButton } from "#/components/rubric-test/rubric-file-button";
-import type { CannedCommentMode } from "#/lib/canned-comments";
+import type { CannedCommentMode, CannedDraft } from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 
 afterEach(() => {
@@ -173,6 +172,44 @@ describe("CannedCommentsEditor", () => {
     answer({ c2: ["Gives no hardware model."] });
     expect(await screen.findByText(/so they were not used\./u)).toBeVisible();
     expect(screen.queryByText("Draft, not used yet")).toBeNull();
+  });
+
+  it("shows a refused file's error over an earlier failed Generate", async () => {
+    generate.mockRejectedValue(new Error("The model did not answer."));
+    render(<Editor initial={null} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Generate with /u })
+    );
+    expect(await screen.findByText("The model did not answer.")).toBeVisible();
+
+    await userEvent.upload(
+      screen.getByLabelText("Canned comments CSV file"),
+      new File(["Criterion,Comment\r\nConclusion,A."], "c.csv", {
+        type: "text/csv",
+      })
+    );
+    expect(
+      await screen.findByText('"Conclusion" is not a criterion of "Lab 3".')
+    ).toBeVisible();
+    expect(screen.queryByText("The model did not answer.")).toBeNull();
+  });
+
+  it("clears a refused file's error once a set is generated", async () => {
+    generate.mockResolvedValue({ c2: ["Gives no hardware model."] });
+    render(<Editor initial={null} />);
+    await userEvent.upload(
+      screen.getByLabelText("Canned comments CSV file"),
+      new File(["Criterion,Comment\r\nConclusion,A."], "c.csv", {
+        type: "text/csv",
+      })
+    );
+    await screen.findByText(/is not a criterion of/u);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Generate with /u })
+    );
+    await screen.findByText("Draft, not used yet");
+    expect(screen.queryByText(/is not a criterion of/u)).toBeNull();
   });
 
   it("keeps a hand edit to an accepted set accepted", async () => {

@@ -503,6 +503,7 @@ describe("with canned comments", () => {
       properties: {
         canned: {
           type: "array",
+          maxItems: 2,
           items: { type: "string", enum: ["c1-1", "c1-2"] },
         },
       },

@@ -144,10 +144,11 @@ describe("parseCannedCommentsCsv", () => {
     ],
     [
       "Criterion,Comment\r\nConclusion,A.",
-      'Row 2: "Conclusion" is not a criterion of "Proposal".',
+      '"Conclusion" is not a criterion of "Proposal".',
     ],
     ["Criterion,Comment", "The comments file has no comments."],
     ['Criterion,Comment\r\nProblem framing,"A.', "never closes"],
+    ['Criterion,Comment\r\nProblem framing,"A." B.', "a quote out of place"],
   ])("refuses %j", (csv, message) => {
     expect(() => parseCannedCommentsCsv(csv, RUBRIC)).toThrow(message);
   });
@@ -184,6 +185,17 @@ const commentSet: fc.Arbitrary<CannedComments> = fc.record(
   },
   { requiredKeys: [] }
 );
+
+describe("cannedCommentsCsv", () => {
+  it("leaves out blank and repeated comments, so a draft mid-edit loads back", () => {
+    const csv = cannedCommentsCsv(RUBRIC, {
+      c1: ["No stakeholder.", " No  stakeholder. ", "", "  "],
+    });
+    expect(parseCannedCommentsCsv(csv, RUBRIC)).toEqual({
+      c1: ["No stakeholder."],
+    });
+  });
+});
 
 describe("a saved set", () => {
   test.prop([commentSet])("loads back as cleaning leaves it", (comments) => {

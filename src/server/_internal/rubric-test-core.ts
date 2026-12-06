@@ -10,6 +10,7 @@ import { escapeAngleBrackets } from "#/lib/angle-brackets";
 import type { CannedCommentSet, CannedComments } from "#/lib/canned-comments";
 import {
   cannedCommentId,
+  cannedCommentIds,
   cleanCannedComments,
   GENERATED_CANNED_COMMENTS,
   MAX_CANNED_COMMENT_LENGTH,
@@ -68,9 +69,10 @@ function criterionProperty(
   // refuses `uniqueItems`, so `parseScores` drops a repeated pick.
   const canned = {
     type: "array",
+    maxItems: comments.length,
     items: {
       type: "string",
-      enum: comments.map((_, i) => cannedCommentId(criterion.id, i)),
+      enum: cannedCommentIds(criterion.id, comments),
     },
   };
   if (set.mode === "canned-only") {
@@ -283,7 +285,7 @@ function scoreSchema(criterion: RubricCriterion, set: CannedCommentSet | null) {
       })
       .transform((score) => ({ ...score, canned: [] as string[] }));
   }
-  const ids = comments.map((_, i) => cannedCommentId(criterion.id, i));
+  const ids = cannedCommentIds(criterion.id, comments);
   const canned = z
     .array(z.enum(ids as [string, ...string[]]))
     .transform((picked) =>

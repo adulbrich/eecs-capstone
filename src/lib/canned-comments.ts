@@ -27,6 +27,23 @@ export interface CannedCommentSet {
 }
 
 /**
+ * The comments on the page. A generated or loaded set is a draft until staff
+ * accept it, and only an accepted set grades; editing an accepted set by hand
+ * keeps it accepted, since the edit is the review.
+ */
+export interface CannedDraft {
+  accepted: boolean;
+  comments: CannedComments;
+}
+
+/** Comments that are not blank, the ones a replace would lose. */
+export function cannedCommentCount(draft: CannedDraft | null): number {
+  return Object.values(draft?.comments ?? {})
+    .flat()
+    .filter((comment) => normalizeCannedComment(comment)).length;
+}
+
+/**
  * Per criterion. Each comment is one enum value of the score tool, and strict
  * mode allows 1,000 enum values in a schema: 40 criteria with 12 rating points
  * and 8 comments each come to 800.
@@ -36,8 +53,11 @@ export const MAX_CANNED_COMMENTS = 8;
 export const MAX_CANNED_COMMENT_LENGTH = 200;
 /** What Generate asks for, leaving staff room to add their own. */
 export const GENERATED_CANNED_COMMENTS = 6;
-/** A saved set is at most 40 criteria of 8 comments of 200 characters. */
-export const MAX_CANNED_COMMENTS_FILE_BYTES = 256 * 1024;
+/**
+ * Room for 40 criteria of 8 comments of 200 characters in any script, at
+ * three bytes a character, with a long criterion name on every row.
+ */
+export const MAX_CANNED_COMMENTS_FILE_BYTES = 1024 * 1024;
 
 /**
  * Runs of whitespace become one space, so a pasted line break or a doubled
@@ -53,6 +73,14 @@ export function normalizeCannedComment(text: string): string {
  */
 export function cannedCommentId(criterionId: string, index: number): string {
   return `${criterionId}-${index + 1}`;
+}
+
+/** A criterion's comment ids in the set's order, as the score tool lists them. */
+export function cannedCommentIds(
+  criterionId: string,
+  comments: string[]
+): string[] {
+  return comments.map((_, i) => cannedCommentId(criterionId, i));
 }
 
 /** What is wrong with one comment among its criterion's, or null. */
@@ -119,7 +147,7 @@ export function cleanCannedComments(
  */
 export function cannedCommentsToSend(
   rubric: CanvasRubric,
-  draft: { accepted: boolean; comments: CannedComments } | null,
+  draft: CannedDraft | null,
   mode: CannedCommentMode
 ): { error: string } | { set: CannedCommentSet | null } {
   if (!draft) {
@@ -153,17 +181,21 @@ const CSV_COLUMNS: CsvColumn<CsvRow>[] = [
   { header: "Comment", value: (row) => row.comment },
 ];
 
-/** One row per comment, in rubric order, for staff to keep or edit. */
+/**
+ * One row per comment, in rubric order, for staff to keep or edit. Blank and
+ * repeated comments are left out, so a draft exported mid-edit loads back.
+ */
 export function cannedCommentsCsv(
   rubric: CanvasRubric,
   comments: CannedComments
 ): string {
-  const rows = rubric.criteria.flatMap((criterion) =>
-    (comments[criterion.id] ?? []).map((comment) => ({
-      criterion: criterion.name,
-      comment,
-    }))
-  );
+  const rows = rubric.criteria.flatMap((criterion) => {
+    const kept = new Set(
+      (comments[criterion.id] ?? []).map(normalizeCannedComment)
+    );
+    kept.delete("");
+    return [...kept].map((comment) => ({ criterion: criterion.name, comment }));
+  });
   return toCsv(CSV_COLUMNS, rows);
 }
 
@@ -184,7 +216,9 @@ export function parseCannedCommentsCsv(
     skipEmptyLines: "greedy",
   });
   if (parsed.errors.some((error) => error.type === "Quotes")) {
-    throw new Error("The comments file has a quote that never closes.");
+    throw new Error(
+      "The comments file has a quote out of place, or one that never closes."
+    );
   }
   const [header, ...rows] = parsed.data;
   const names = (header ?? []).map((name) => name.trim().toLowerCase());
@@ -200,13 +234,13 @@ export function parseCannedCommentsCsv(
     ids.set(criterion.name, ids.has(criterion.name) ? null : criterion.id);
   }
   const comments: CannedComments = {};
-  rows.forEach((row, index) => {
+  // Named, not numbered: Papa skips blank lines, so a count of rows read
+  // would not match the row a spreadsheet shows.
+  for (const row of rows) {
     const name = unguardCell((row[criterionColumn] ?? "").trim()).trim();
     const id = ids.get(name);
     if (id === undefined) {
-      throw new Error(
-        `Row ${index + 2}: "${name}" is not a criterion of "${rubric.name}".`
-      );
+      throw new Error(`"${name}" is not a criterion of "${rubric.name}".`);
     }
     if (id === null) {
       throw new Error(
@@ -217,7 +251,7 @@ export function parseCannedCommentsCsv(
       ...(comments[id] ?? []),
       unguardCell(row[commentColumn] ?? ""),
     ];
-  });
+  }
   const cleaned = cleanCannedComments(rubric, comments);
   if (!cleaned) {
     throw new Error("The comments file has no comments.");

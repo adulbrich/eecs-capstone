@@ -105,8 +105,42 @@ describe("rubricTestCsv", () => {
       },
     ]);
     expect(csv.split("\r\n")).toEqual([
-      "File,Criterion,Points possible,First pass,Reviewed,Changed,Canned comments,Comment,Grading model,Grading effort,Reviewer,Review effort",
-      "a.pdf,Method,5,5,5,,,Reviewed c1.,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
+      "File,Criterion,Points possible,First pass,Reviewed,Changed,Comment,Grading model,Grading effort,Reviewer,Review effort",
+      "a.pdf,Method,5,5,5,,Reviewed c1.,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
+      'a.pdf,Table,5,0,1,yes,"Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
+    ]);
+  });
+
+  it("labels the grader's own words apart from canned picks, from one pass", () => {
+    const csv = rubricTestCsv(
+      RUBRIC,
+      [
+        {
+          fileName: "a.pdf",
+          status: {
+            phase: "done",
+            first: {
+              ...FIRST,
+              scores: FIRST.scores.map((score) => ({
+                ...score,
+                canned: ["First pick."],
+              })),
+            },
+            reviewed: {
+              ...REVIEWED,
+              scores: REVIEWED.scores.map((score, i) => ({
+                ...score,
+                canned: i === 0 ? ["No hardware.", "No repeats."] : [],
+              })),
+            },
+          },
+        },
+      ],
+      true
+    );
+    expect(csv.split("\r\n")).toEqual([
+      "File,Criterion,Points possible,First pass,Reviewed,Changed,Canned comments,Own words,Grading model,Grading effort,Reviewer,Review effort",
+      'a.pdf,Method,5,5,5,,"No hardware.\nNo repeats.",Reviewed c1.,GPT-6.2 Sol,Medium,GPT-6 Luna,High',
       'a.pdf,Table,5,0,1,yes,,"Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
     ]);
   });
@@ -121,8 +155,8 @@ describe("rubricTestCsv", () => {
       { fileName: "d.pdf", status: { phase: "grading" } },
     ]);
     expect(csv.split("\r\n").slice(1)).toEqual([
-      "b.pdf,Method,5,5,,,,First c1.,GPT-6.2 Sol,Medium,,",
-      "b.pdf,Table,5,0,,,,First c2.,GPT-6.2 Sol,Medium,,",
+      "b.pdf,Method,5,5,,,First c1.,GPT-6.2 Sol,Medium,,",
+      "b.pdf,Table,5,0,,,First c2.,GPT-6.2 Sol,Medium,,",
     ]);
   });
 });
