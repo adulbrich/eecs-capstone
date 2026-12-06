@@ -115,6 +115,9 @@ export const MAX_SCORE_COMMENT_LENGTH = 2000;
 
 /** One criterion's score from one pass. */
 export interface CriterionScore {
+  /** The canned comments the pass picked, in the set's order (#932). */
+  canned: string[];
+  /** The grader's own words: blank when its canned picks say it all. */
   comment: string;
   criterionId: string;
   points: number;
@@ -141,6 +144,7 @@ export interface GradedSubmission {
 }
 
 interface CsvRow {
+  canned: string[];
   comment: string;
   criterion: string;
   fileName: string;
@@ -164,6 +168,9 @@ const CSV_COLUMNS: CsvColumn<CsvRow>[] = [
     value: (row) =>
       row.reviewed !== null && row.reviewed !== row.firstPass ? "yes" : "",
   },
+  // One comment a line: a canned comment may hold the "; " that `toCsv`
+  // joins an array with.
+  { header: "Canned comments", value: (row) => row.canned.join("\n") },
   { header: "Comment", value: (row) => row.comment },
   { header: "Grading model", value: (row) => row.gradingModel },
   { header: "Grading effort", value: (row) => row.gradingEffort },
@@ -189,13 +196,17 @@ export function rubricTestCsv(
     return rubric.criteria.map((criterion, i) => {
       const firstScore = first.scores[i];
       const reviewedScore = reviewed?.scores[i];
+      // Picks and own words from one pass, so a row never pairs the review's
+      // picks with the first pass's words.
+      const shown = reviewedScore ?? firstScore;
       return {
         fileName,
         criterion: criterion.name,
         pointsPossible: criterion.maxPoints,
         firstPass: firstScore?.points ?? 0,
         reviewed: reviewedScore?.points ?? null,
-        comment: reviewedScore?.comment ?? firstScore?.comment ?? "",
+        canned: shown?.canned ?? [],
+        comment: shown?.comment ?? "",
         gradingModel: rubricTestModelLabel(first.model),
         gradingEffort: rubricTestEffortLabel(first.effort),
         reviewer: reviewed ? rubricTestModelLabel(reviewed.model) : "",

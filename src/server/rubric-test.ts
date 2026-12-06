@@ -24,3 +24,12 @@ export const reviewRubricGrade = createServerFn({ method: "POST" })
     );
     return reviewRubricGradeForCurrentUser(data);
   });
+
+export const generateCannedComments = createServerFn({ method: "POST" })
+  .validator((data: unknown) => expectFormData(data))
+  .handler(async ({ data }) => {
+    const { generateCannedCommentsForCurrentUser } = await import(
+      "./_internal/rubric-test"
+    );
+    return generateCannedCommentsForCurrentUser(data);
+  });

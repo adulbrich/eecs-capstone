@@ -76,8 +76,8 @@ const FIRST: RubricPassResult = {
   effort: "medium",
   total: 5,
   scores: [
-    { criterionId: "c1", points: 5, comment: "First c1." },
-    { criterionId: "c2", points: 0, comment: "First c2." },
+    { criterionId: "c1", points: 5, canned: [], comment: "First c1." },
+    { criterionId: "c2", points: 0, canned: [], comment: "First c2." },
   ],
 };
 
@@ -86,8 +86,13 @@ const REVIEWED: RubricPassResult = {
   effort: "high",
   total: 6,
   scores: [
-    { criterionId: "c1", points: 5, comment: "Reviewed c1." },
-    { criterionId: "c2", points: 1, comment: "Reviewed c2, with a comma." },
+    { criterionId: "c1", points: 5, canned: [], comment: "Reviewed c1." },
+    {
+      criterionId: "c2",
+      points: 1,
+      canned: [],
+      comment: "Reviewed c2, with a comma.",
+    },
   ],
 };
 
@@ -100,9 +105,9 @@ describe("rubricTestCsv", () => {
       },
     ]);
     expect(csv.split("\r\n")).toEqual([
-      "File,Criterion,Points possible,First pass,Reviewed,Changed,Comment,Grading model,Grading effort,Reviewer,Review effort",
-      "a.pdf,Method,5,5,5,,Reviewed c1.,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
-      'a.pdf,Table,5,0,1,yes,"Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
+      "File,Criterion,Points possible,First pass,Reviewed,Changed,Canned comments,Comment,Grading model,Grading effort,Reviewer,Review effort",
+      "a.pdf,Method,5,5,5,,,Reviewed c1.,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
+      'a.pdf,Table,5,0,1,yes,,"Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
     ]);
   });
 
@@ -116,8 +121,8 @@ describe("rubricTestCsv", () => {
       { fileName: "d.pdf", status: { phase: "grading" } },
     ]);
     expect(csv.split("\r\n").slice(1)).toEqual([
-      "b.pdf,Method,5,5,,,First c1.,GPT-6.2 Sol,Medium,,",
-      "b.pdf,Table,5,0,,,First c2.,GPT-6.2 Sol,Medium,,",
+      "b.pdf,Method,5,5,,,,First c1.,GPT-6.2 Sol,Medium,,",
+      "b.pdf,Table,5,0,,,,First c2.,GPT-6.2 Sol,Medium,,",
     ]);
   });
 });

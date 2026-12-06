@@ -43,7 +43,7 @@ const FIRST: RubricPassResult = {
   model: "openai.gpt-6.2-sol",
   effort: "high",
   total: 5,
-  scores: [{ criterionId: "c1", points: 5, comment: "Fine." }],
+  scores: [{ criterionId: "c1", points: 5, canned: [], comment: "Fine." }],
 };
 const REVIEWED: RubricPassResult = {
   ...FIRST,
