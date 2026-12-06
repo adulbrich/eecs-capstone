@@ -21,7 +21,10 @@ function form(fileBytes: number): FormData {
  * streamed 256 bytes at a time from an encoded form. `cancelled` reports
  * whether the reader stopped the source early, as a socket would be.
  */
-async function chunked(fileBytes: number) {
+async function chunked(
+  fileBytes: number,
+  headers: Record<string, string> = {}
+) {
   const encoded = new Request(ENDPOINT, {
     body: form(fileBytes),
     method: "POST",
@@ -45,7 +48,7 @@ async function chunked(fileBytes: number) {
   const init: RequestInit & { duplex: "half" } = {
     body,
     duplex: "half",
-    headers: { "content-type": contentType },
+    headers: { ...headers, "content-type": contentType },
     method: "POST",
   };
   return { request: new Request(ENDPOINT, init), source, total: bytes.length };
@@ -106,14 +109,41 @@ describe("withBodyLimit", () => {
     expect(await response.json()).toEqual({ keys: ["note", "file"] });
   });
 
-  it("fails the parse of a chunked body over the cap with a 413, and stops reading", async () => {
+  it("answers a chunked body over the cap with 413, and stops reading", async () => {
     const { request, source, total } = await chunked(CAP * 8);
 
-    await expect(
-      withBodyLimit(parsingHandler(), CAP)(request)
-    ).rejects.toMatchObject({ message: BODY_TOO_LARGE, status: 413 });
+    const response = await withBodyLimit(parsingHandler(), CAP)(request);
+
+    expect(response.status).toBe(413);
+    expect(await response.text()).toBe(BODY_TOO_LARGE);
     expect(source.cancelled).toBe(true);
     expect(source.sent).toBeLessThan(total);
+  });
+
+  // The auth route logs a failed request and answers 500, which the app 5XX
+  // alarm counts; an oversized body must not be a way to set it off.
+  it("answers 413 when the route turns the overrun into a 500", async () => {
+    const { request } = await chunked(CAP * 8);
+    const handler = vi.fn(async (incoming: Request) => {
+      try {
+        await incoming.formData();
+        return new Response("ok");
+      } catch {
+        return new Response("failed", { status: 500 });
+      }
+    });
+
+    const response = await withBodyLimit(handler, CAP)(request);
+
+    expect(response.status).toBe(413);
+  });
+
+  it("counts a body whose Content-Length is not a number", async () => {
+    const { request } = await chunked(CAP * 8, { "content-length": "1, 1" });
+
+    const response = await withBodyLimit(parsingHandler(), CAP)(request);
+
+    expect(response.status).toBe(413);
   });
 
   it("hands on the other arguments unchanged", async () => {
