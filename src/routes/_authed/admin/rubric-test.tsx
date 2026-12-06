@@ -1,11 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { FileText, TriangleAlert, Upload, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { ConfirmDialog } from "#/components/confirm-dialog";
 import { ExportCsvButton } from "#/components/export-csv-button";
 import { useFilePicker } from "#/components/placement/file-picker-button";
 import { CannedCommentsEditor } from "#/components/rubric-test/canned-comments-editor";
 import { PassPicker } from "#/components/rubric-test/pass-picker";
+import { RubricFileButton } from "#/components/rubric-test/rubric-file-button";
 import { SubmissionCard } from "#/components/rubric-test/submission-card";
 import { useCannedDrafts } from "#/components/rubric-test/use-canned-drafts";
 import { useRubricTestRun } from "#/components/rubric-test/use-rubric-test-run";
@@ -65,38 +65,6 @@ interface PickedFile {
 }
 
 const MAX_SUBMISSION_MB = MAX_SUBMISSION_BYTES / 1024 / 1024;
-
-/** Asks first when another file would discard canned comments. */
-function RubricFileButton({
-  fileName,
-  onOpen,
-  savedComments,
-}: {
-  fileName: string | undefined;
-  onOpen: () => void;
-  savedComments: number;
-}) {
-  const button = (onClick?: () => void) => (
-    <Button onClick={onClick} size="sm" type="button" variant="outline">
-      <Upload aria-hidden="true" />
-      {fileName ?? "Choose rubric CSV"}
-    </Button>
-  );
-  if (savedComments === 0) {
-    return button(onOpen);
-  }
-  return (
-    <ConfirmDialog
-      busyLabel="Choosing..."
-      confirmLabel="Choose another rubric"
-      description={`Another rubric file discards your ${savedComments} canned ${savedComments === 1 ? "comment" : "comments"} once you pick it. Export them as CSV first to keep them.`}
-      onConfirm={onOpen}
-      title="Choose another rubric?"
-    >
-      {button()}
-    </ConfirmDialog>
-  );
-}
 
 function RubricTestPage() {
   const [rubricFile, setRubricFile] = useState<LoadedRubricFile | null>(null);

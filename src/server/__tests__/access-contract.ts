@@ -301,6 +301,10 @@ export const ACCESS_CONTRACT: Record<string, AccessDeclaration> = {
     level: "staff",
     note: "The second paid call per PDF, on the review model and effort staff picked, checking first-pass scores the browser sends back. Metered and gated like gradeRubricSubmission.",
   },
+  "server/rubric-test.ts:generateCannedComments": {
+    level: "staff",
+    note: "One paid call per click that sends the rubric alone, no PDF, and returns draft comments staff review before any grading uses them. Metered and gated like gradeRubricSubmission.",
+  },
 
   "server/similarity.ts:getSimilarity": {
     level: "staff",

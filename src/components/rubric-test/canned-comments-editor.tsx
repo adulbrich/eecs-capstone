@@ -328,7 +328,7 @@ export function CannedCommentsEditor({
                   })}
                   {comments.length < MAX_CANNED_COMMENTS && (
                     <Button
-                      className="mt-1 px-1"
+                      className="mt-1"
                       onClick={() =>
                         setComments(criterion.id, [...comments, ""])
                       }

@@ -137,6 +137,11 @@ describe("parseCannedCommentsCsv", () => {
 
   it.each([
     ["Name,Text\r\nProblem framing,A.", "This is not a comments file."],
+    // One format, the one Export writes: a guessed delimiter would read this.
+    [
+      "Criterion;Comment\r\nProblem framing;A miss, and another.",
+      "This is not a comments file.",
+    ],
     [
       "Criterion,Comment\r\nConclusion,A.",
       'Row 2: "Conclusion" is not a criterion of "Proposal".',

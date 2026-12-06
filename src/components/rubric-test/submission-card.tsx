@@ -313,9 +313,9 @@ function Comments({
           </Badge>
           {add && (
             <Button
-              className="ml-1 h-6 px-1.5 text-xs"
+              className="ml-1"
               onClick={add}
-              size="sm"
+              size="xs"
               type="button"
               variant="ghost"
             >
