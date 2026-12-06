@@ -87,12 +87,15 @@ export function rubricTestEfforts(model: string): readonly RubricTestEffort[] {
   );
 }
 
-/** "GPT-6.2 Sol at medium effort", for the page and the CSV alike. */
+/** "GPT-6.2 Sol at medium effort", or "GPT-6 Luna with no reasoning". */
 export function rubricPassLabel(result: {
   effort: string;
   model: string;
 }): string {
-  return `${rubricTestModelLabel(result.model)} at ${rubricTestEffortLabel(result.effort).toLowerCase()} effort`;
+  const model = rubricTestModelLabel(result.model);
+  return result.effort === "none"
+    ? `${model} with no reasoning`
+    : `${model} at ${rubricTestEffortLabel(result.effort).toLowerCase()} effort`;
 }
 
 /**

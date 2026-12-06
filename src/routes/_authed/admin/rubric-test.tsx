@@ -231,9 +231,9 @@ function RubricTestPage() {
 
         <div>
           <p className="mb-1.5 text-sm font-medium">Submissions</p>
-          {/* The PDFs go to a third-party model, and FERPA forbids sending
-              student education records there, so the page says so before
-              anything is uploaded. */}
+          {/* The PDFs go to a third-party model and FERPA protects student
+              records, so the page rules them out before anything is
+              uploaded. */}
           <div
             className="mb-3 rounded-md border px-3 py-2.5 text-sm"
             role="note"

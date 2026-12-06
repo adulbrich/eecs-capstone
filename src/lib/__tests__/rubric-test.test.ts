@@ -40,10 +40,13 @@ describe("rubric test choices", () => {
     expect(rubricTestEfforts(choice.model)).toContain(choice.effort);
   });
 
-  it("names a pass by model and effort", () => {
-    expect(
-      rubricPassLabel({ model: "openai.gpt-6.2-sol", effort: "xhigh" })
-    ).toBe("GPT-6.2 Sol at extra high effort");
+  it.each([
+    ["xhigh", "GPT-6.2 Sol at extra high effort"],
+    ["none", "GPT-6.2 Sol with no reasoning"],
+  ])("names a pass at %s effort by model and effort", (effort, label) => {
+    expect(rubricPassLabel({ model: "openai.gpt-6.2-sol", effort })).toBe(
+      label
+    );
   });
 });
 

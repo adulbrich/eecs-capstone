@@ -92,7 +92,8 @@ function readChoice(form: FormData): RubricPassChoice {
 
 /**
  * The first pass comes back from the browser, so it is checked against the
- * rubric before Luna reads it: one score per criterion id, no strays.
+ * rubric before the review model reads it: one score per criterion id, no
+ * strays.
  */
 function readFirstPass(form: FormData, rubric: CanvasRubric): CriterionScore[] {
   const scoreSchema = z.object({
