@@ -1,10 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { FileText, TriangleAlert, Upload, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { ConfirmDialog } from "#/components/confirm-dialog";
 import { ExportCsvButton } from "#/components/export-csv-button";
 import { useFilePicker } from "#/components/placement/file-picker-button";
+import { CannedCommentsEditor } from "#/components/rubric-test/canned-comments-editor";
 import { PassPicker } from "#/components/rubric-test/pass-picker";
 import { SubmissionCard } from "#/components/rubric-test/submission-card";
+import { useCannedDrafts } from "#/components/rubric-test/use-canned-drafts";
 import { useRubricTestRun } from "#/components/rubric-test/use-rubric-test-run";
 import {
   Breadcrumb,
@@ -26,6 +29,7 @@ import {
   SelectValue,
 } from "#/components/ui/select";
 import { requireStaff } from "#/lib/access-denied";
+import { cannedCommentsToSend } from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { parseCanvasRubricCsv } from "#/lib/canvas-rubric";
 import { errorMessage } from "#/lib/error-message";
@@ -62,6 +66,38 @@ interface PickedFile {
 
 const MAX_SUBMISSION_MB = MAX_SUBMISSION_BYTES / 1024 / 1024;
 
+/** Asks first when another file would discard canned comments. */
+function RubricFileButton({
+  fileName,
+  onOpen,
+  savedComments,
+}: {
+  fileName: string | undefined;
+  onOpen: () => void;
+  savedComments: number;
+}) {
+  const button = (onClick?: () => void) => (
+    <Button onClick={onClick} size="sm" type="button" variant="outline">
+      <Upload aria-hidden="true" />
+      {fileName ?? "Choose rubric CSV"}
+    </Button>
+  );
+  if (savedComments === 0) {
+    return button(onOpen);
+  }
+  return (
+    <ConfirmDialog
+      busyLabel="Choosing..."
+      confirmLabel="Choose another rubric"
+      description={`Another rubric file discards your ${savedComments} canned ${savedComments === 1 ? "comment" : "comments"} once you pick it. Export them as CSV first to keep them.`}
+      onConfirm={onOpen}
+      title="Choose another rubric?"
+    >
+      {button()}
+    </ConfirmDialog>
+  );
+}
+
 function RubricTestPage() {
   const [rubricFile, setRubricFile] = useState<LoadedRubricFile | null>(null);
   const [rubricError, setRubricError] = useState<string | null>(null);
@@ -71,6 +107,7 @@ function RubricTestPage() {
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [fileNotice, setFileNotice] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
+  const canned = useCannedDrafts(rubricName);
   const { retry, run, running, start } = useRubricTestRun();
   const pdfInput = useRef<HTMLInputElement>(null);
   const rubricSelectId = useId();
@@ -89,6 +126,9 @@ function RubricTestPage() {
       try {
         const rubrics = parseCanvasRubricCsv(text);
         setRubricFile({ csv: text, fileName, rubrics });
+        // Comment ids are positions in a rubric, so a set never carries over
+        // to another file's; the button asked before this pick.
+        canned.clear();
         setRubricName(rubrics[0]?.name ?? null);
       } catch (error) {
         setRubricError(errorMessage(error, `Could not read ${fileName}.`));
@@ -101,6 +141,11 @@ function RubricTestPage() {
   const rubric =
     rubricFile?.rubrics.find((candidate) => candidate.name === rubricName) ??
     null;
+  // Own words join the set only from a run graded with one, on the rubric
+  // still chosen, whose ids that set's comments are.
+  const canAdd = Boolean(run?.config.canned) && run?.config.rubric === rubric;
+  const addable = (criterionId: string, text: string) =>
+    canAdd ? canned.adder(criterionId, text) : null;
 
   function addFiles(picked: FileList | null) {
     const skipped: string[] = [];
@@ -136,9 +181,20 @@ function RubricTestPage() {
       setStartError("Add at least one PDF.");
       return;
     }
+    const sending = cannedCommentsToSend(rubric, canned.draft, canned.mode);
+    if ("error" in sending) {
+      setStartError(sending.error);
+      return;
+    }
     setStartError(null);
     start(
-      { grading, review, rubric, rubricCsv: rubricFile.csv },
+      {
+        canned: sending.set,
+        grading,
+        review,
+        rubric,
+        rubricCsv: rubricFile.csv,
+      },
       files.map((picked) => picked.file)
     );
   }
@@ -170,15 +226,11 @@ function RubricTestPage() {
         <div className="flex flex-wrap items-end gap-4">
           <div>
             <p className="mb-1.5 text-sm font-medium">Rubric</p>
-            <Button
-              onClick={rubricPicker.open}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              <Upload aria-hidden="true" />
-              {rubricFile ? rubricFile.fileName : "Choose rubric CSV"}
-            </Button>
+            <RubricFileButton
+              fileName={rubricFile?.fileName}
+              onOpen={rubricPicker.open}
+              savedComments={canned.savedCount}
+            />
             {rubricPicker.input}
           </div>
           {rubricFile && rubricFile.rubrics.length > 1 && (
@@ -228,6 +280,18 @@ function RubricTestPage() {
           Higher effort reads more closely, takes longer and costs more, and
           each pass must finish within 60 seconds.
         </p>
+
+        {rubricFile && rubric && (
+          <CannedCommentsEditor
+            draft={canned.draft}
+            grading={grading}
+            mode={canned.mode}
+            onChange={canned.setDraft}
+            onModeChange={canned.setMode}
+            rubric={rubric}
+            rubricCsv={rubricFile.csv}
+          />
+        )}
 
         <div>
           <p className="mb-1.5 text-sm font-medium">Submissions</p>
@@ -349,12 +413,14 @@ function RubricTestPage() {
           </div>
           {run.items.map((item) => (
             <SubmissionCard
+              addable={addable}
               fileName={item.file.name}
               key={item.id}
               onRetry={() => retry(item)}
               retryDisabled={running}
               rubric={run.config.rubric}
               status={item.status}
+              usedSet={run.config.canned !== null}
             />
           ))}
         </div>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CannedCommentSet } from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { errorMessage } from "#/lib/error-message";
 import type {
@@ -10,11 +11,12 @@ import { gradeRubricSubmission, reviewRubricGrade } from "#/server/rubric-test";
 
 /**
  * What a run was started with. Kept with the run rather than read from the
- * form, so changing the rubric, a model or an effort after a run neither
- * relabels its results nor sends a retry against a rubric its first pass
- * never saw.
+ * form, so changing the rubric, the canned comments, a model or an effort
+ * after a run neither relabels its results nor sends a retry against a rubric
+ * or a set its first pass never saw.
  */
 export interface RunConfig {
+  canned: CannedCommentSet | null;
   grading: RubricPassChoice;
   review: RubricPassChoice;
   rubric: CanvasRubric;
@@ -50,6 +52,9 @@ function formFor(
   form.set("model", choice.model);
   form.set("effort", choice.effort);
   form.set("submission", file);
+  if (config.canned) {
+    form.set("cannedComments", JSON.stringify(config.canned));
+  }
   return form;
 }
 
