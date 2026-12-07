@@ -359,10 +359,11 @@ function RubricTestPage() {
       {run && (
         <div className="mt-6 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground min-w-0 flex-1 basis-64 text-sm">
               {run.config.rubric.name}, graded by{" "}
               {rubricPassLabel(run.config.grading)}, reviewed by{" "}
-              {rubricPassLabel(run.config.review)}.
+              {rubricPassLabel(run.config.review)}. The CSV leaves out the
+              comment on a criterion that earns full marks.
             </p>
             <ExportCsvButton
               filename="rubric-test"

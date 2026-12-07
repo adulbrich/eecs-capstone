@@ -106,7 +106,7 @@ describe("rubricTestCsv", () => {
     ]);
     expect(csv.split("\r\n")).toEqual([
       "File,Criterion,Points possible,First pass,Reviewed,Changed,Comment,Grading model,Grading effort,Reviewer,Review effort",
-      "a.pdf,Method,5,5,5,,Reviewed c1.,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
+      "a.pdf,Method,5,5,5,,,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
       'a.pdf,Table,5,0,1,yes,"Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
     ]);
   });
@@ -130,7 +130,8 @@ describe("rubricTestCsv", () => {
               ...REVIEWED,
               scores: REVIEWED.scores.map((score, i) => ({
                 ...score,
-                canned: i === 0 ? ["No hardware.", "No repeats."] : [],
+                canned:
+                  i === 0 ? ["Stray pick."] : ["No hardware.", "No repeats."],
               })),
             },
           },
@@ -140,8 +141,8 @@ describe("rubricTestCsv", () => {
     );
     expect(csv.split("\r\n")).toEqual([
       "File,Criterion,Points possible,First pass,Reviewed,Changed,Canned comments,Own words,Grading model,Grading effort,Reviewer,Review effort",
-      'a.pdf,Method,5,5,5,,"No hardware.\nNo repeats.",Reviewed c1.,GPT-6.2 Sol,Medium,GPT-6 Luna,High',
-      'a.pdf,Table,5,0,1,yes,,"Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
+      "a.pdf,Method,5,5,5,,,,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
+      'a.pdf,Table,5,0,1,yes,"No hardware.\nNo repeats.","Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
     ]);
   });
 
@@ -155,8 +156,108 @@ describe("rubricTestCsv", () => {
       { fileName: "d.pdf", status: { phase: "grading" } },
     ]);
     expect(csv.split("\r\n").slice(1)).toEqual([
-      "b.pdf,Method,5,5,,,First c1.,GPT-6.2 Sol,Medium,,",
+      "b.pdf,Method,5,5,,,,GPT-6.2 Sol,Medium,,",
       "b.pdf,Table,5,0,,,First c2.,GPT-6.2 Sol,Medium,,",
     ]);
+  });
+
+  it("drops a comment by the reviewed score, not the first pass's", () => {
+    const csv = rubricTestCsv(RUBRIC, [
+      {
+        fileName: "a.pdf",
+        status: {
+          phase: "done",
+          first: {
+            ...FIRST,
+            scores: [
+              {
+                criterionId: "c1",
+                points: 5,
+                canned: [],
+                comment: "First c1.",
+              },
+              {
+                criterionId: "c2",
+                points: 3,
+                canned: [],
+                comment: "First c2.",
+              },
+            ],
+          },
+          reviewed: {
+            ...REVIEWED,
+            scores: [
+              {
+                criterionId: "c1",
+                points: 4,
+                canned: [],
+                comment: "Reviewed c1.",
+              },
+              {
+                criterionId: "c2",
+                points: 5,
+                canned: [],
+                comment: "Reviewed c2.",
+              },
+            ],
+          },
+        },
+      },
+    ]);
+    expect(csv.split("\r\n").slice(1)).toEqual([
+      "a.pdf,Method,5,5,4,yes,Reviewed c1.,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
+      "a.pdf,Table,5,3,5,yes,,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
+    ]);
+  });
+
+  it.each([
+    {
+      when: "just under full marks",
+      criterion: {
+        id: "c1",
+        name: "Table",
+        description: "",
+        useRange: true,
+        maxPoints: 5,
+        ratings: [{ name: "Full", description: "", points: 5 }],
+      },
+      points: 4.5,
+      row: "a.pdf,Table,5,4.5,,,Kept.,GPT-6.2 Sol,Medium,,",
+    },
+    {
+      when: "on a criterion worth no points",
+      criterion: {
+        id: "c1",
+        name: "Notes",
+        description: "",
+        useRange: false,
+        maxPoints: 0,
+        ratings: [{ name: "Noted", description: "", points: 0 }],
+      },
+      points: 0,
+      row: "a.pdf,Notes,0,0,,,Kept.,GPT-6.2 Sol,Medium,,",
+    },
+  ])("keeps the comment $when", ({ criterion, points, row }) => {
+    const rubric: CanvasRubric = {
+      name: "Lab 3",
+      pointsPossible: criterion.maxPoints,
+      criteria: [criterion],
+    };
+    const csv = rubricTestCsv(rubric, [
+      {
+        fileName: "a.pdf",
+        status: {
+          phase: "failed",
+          error: "x",
+          first: {
+            ...FIRST,
+            scores: [
+              { criterionId: "c1", points, canned: [], comment: "Kept." },
+            ],
+          },
+        },
+      },
+    ]);
+    expect(csv.split("\r\n").slice(1)).toEqual([row]);
   });
 });
