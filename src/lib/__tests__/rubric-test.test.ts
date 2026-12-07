@@ -210,28 +210,38 @@ describe("rubricTestCsv", () => {
     ]);
   });
 
-  it("keeps the comment just under full marks, and on a criterion worth no points", () => {
+  it.each([
+    {
+      when: "just under full marks",
+      criterion: {
+        id: "c1",
+        name: "Table",
+        description: "",
+        useRange: true,
+        maxPoints: 5,
+        ratings: [{ name: "Full", description: "", points: 5 }],
+      },
+      points: 4.5,
+      row: "a.pdf,Table,5,4.5,,,Kept.,GPT-6.2 Sol,Medium,,",
+    },
+    {
+      when: "on a criterion worth no points",
+      criterion: {
+        id: "c1",
+        name: "Notes",
+        description: "",
+        useRange: false,
+        maxPoints: 0,
+        ratings: [{ name: "Noted", description: "", points: 0 }],
+      },
+      points: 0,
+      row: "a.pdf,Notes,0,0,,,Kept.,GPT-6.2 Sol,Medium,,",
+    },
+  ])("keeps the comment $when", ({ criterion, points, row }) => {
     const rubric: CanvasRubric = {
       name: "Lab 3",
-      pointsPossible: 5,
-      criteria: [
-        {
-          id: "c1",
-          name: "Table",
-          description: "",
-          useRange: true,
-          maxPoints: 5,
-          ratings: [{ name: "Full", description: "", points: 5 }],
-        },
-        {
-          id: "c2",
-          name: "Notes",
-          description: "",
-          useRange: false,
-          maxPoints: 0,
-          ratings: [{ name: "Noted", description: "", points: 0 }],
-        },
-      ],
+      pointsPossible: criterion.maxPoints,
+      criteria: [criterion],
     };
     const csv = rubricTestCsv(rubric, [
       {
@@ -242,21 +252,12 @@ describe("rubricTestCsv", () => {
           first: {
             ...FIRST,
             scores: [
-              {
-                criterionId: "c1",
-                points: 4.5,
-                canned: [],
-                comment: "Almost.",
-              },
-              { criterionId: "c2", points: 0, canned: [], comment: "Noted." },
+              { criterionId: "c1", points, canned: [], comment: "Kept." },
             ],
           },
         },
       },
     ]);
-    expect(csv.split("\r\n").slice(1)).toEqual([
-      "a.pdf,Table,5,4.5,,,Almost.,GPT-6.2 Sol,Medium,,",
-      "a.pdf,Notes,0,0,,,Noted.,GPT-6.2 Sol,Medium,,",
-    ]);
+    expect(csv.split("\r\n").slice(1)).toEqual([row]);
   });
 });
