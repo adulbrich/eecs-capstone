@@ -9,6 +9,8 @@ interface Props {
   filename: string;
   /** Produces the CSV text. Async so it can call a server function. */
   load: () => Promise<string>;
+  /** The size of the buttons beside it; default matches a table toolbar. */
+  size?: "default" | "sm";
 }
 
 /**
@@ -20,7 +22,7 @@ const BOM = "\uFEFF";
 /** Shown when a rejection carries no usable message of its own. */
 const DEFAULT_ERROR_MESSAGE = "Export failed. Try again.";
 
-export function ExportCsvButton({ filename, load }: Props) {
+export function ExportCsvButton({ filename, load, size = "default" }: Props) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -77,8 +79,8 @@ export function ExportCsvButton({ filename, load }: Props) {
   return (
     <div className="flex flex-col items-end gap-1">
       {/*
-        Default size, not sm: this sits beside the Columns button and the
-        page's filter controls, which are all h-9.
+        Default size unless the caller says sm: a table's export sits beside
+        the Columns button and the page's filter controls, which are all h-9.
 
         aria-disabled, not disabled: the native `disabled` attribute removes
         the element from the tab order and, if it was focused, drops focus to
@@ -92,6 +94,7 @@ export function ExportCsvButton({ filename, load }: Props) {
         aria-busy={pending}
         aria-disabled={pending}
         onClick={runExport}
+        size={size}
         type="button"
         variant="outline"
       >

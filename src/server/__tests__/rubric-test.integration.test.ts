@@ -7,10 +7,15 @@ import type { MantleResponse } from "#/lib/_internal/bedrock-mantle";
 import { auth } from "#/lib/auth";
 import type { UserRole } from "#/lib/vocabularies";
 import {
+  generateCannedCommentsAs,
   gradeRubricSubmissionAs,
   reviewRubricGradeAs,
 } from "#/server/_internal/rubric-test";
-import { SCORE_TOOL_NAME } from "#/server/_internal/rubric-test-core";
+import {
+  CANNED_TOOL_NAME,
+  GRADE_INSTRUCTIONS,
+  SCORE_TOOL_NAME,
+} from "#/server/_internal/rubric-test-core";
 
 async function makeUser(email: string, role: UserRole) {
   await auth.api.createUser({
@@ -136,6 +141,7 @@ describe("reviewRubricGradeAs", () => {
   const firstPass = Object.entries(SCORES).map(([criterionId, score]) => ({
     criterionId,
     ...score,
+    canned: [] as string[],
   }));
 
   it("reviews on the model and effort sent, and meters the second pass too", async () => {
@@ -172,6 +178,163 @@ describe("reviewRubricGradeAs", () => {
         invoke
       )
     ).rejects.toThrow("do not match the rubric");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("canned comments", () => {
+  const set = {
+    mode: "mixed",
+    comments: { c2: ["No hardware model.", "No repetitions."] },
+  };
+  const picking = vi.fn(
+    async (_body: Record<string, unknown>): Promise<MantleResponse> => ({
+      status: "completed",
+      output: [
+        {
+          type: "function_call",
+          name: SCORE_TOOL_NAME,
+          arguments: JSON.stringify({
+            ...SCORES,
+            c2: { canned: ["c2-2"], comment: "", points: 2.5 },
+          }),
+        },
+      ],
+      usage: { input_tokens: 2000, output_tokens: 300 },
+    })
+  );
+
+  it("grades with the set in the prompt and returns the picks as text", async () => {
+    const staff = await makeUser("rubric-canned@x.test", "instructor");
+    picking.mockClear();
+    const result = await gradeRubricSubmissionAs(
+      staff,
+      gradeForm({ cannedComments: JSON.stringify(set) }),
+      picking
+    );
+    expect(result.scores[1]).toMatchObject({
+      criterionId: "c2",
+      canned: ["No repetitions."],
+      comment: "",
+    });
+    const body = picking.mock.calls[0]?.[0] as unknown as {
+      input: [{ content: [{ text: string }] }];
+    };
+    expect(body.input[0].content[0].text).toContain(
+      '<canned_comment id="c2-2">No repetitions.</canned_comment>'
+    );
+  });
+
+  it("grades a set with no comment left exactly as no set", async () => {
+    const staff = await makeUser("rubric-blank-set@x.test", "instructor");
+    const plain = vi.fn((_body: Record<string, unknown>) => invoke());
+    await gradeRubricSubmissionAs(
+      staff,
+      gradeForm({
+        cannedComments: JSON.stringify({
+          mode: "mixed",
+          comments: { c1: [" "] },
+        }),
+      }),
+      plain
+    );
+    const body = plain.mock.calls[0]?.[0] as unknown as {
+      instructions: string;
+    };
+    expect(body.instructions).toBe(GRADE_INSTRUCTIONS);
+  });
+
+  it.each([
+    ["a criterion the rubric lacks", { c9: ["A miss."] }, "do not match"],
+    ["a comment given twice", { c1: ["A.", "A."] }, "listed twice"],
+    [
+      "too many comments",
+      { c1: Array.from({ length: 9 }, (_, i) => `Miss ${i}.`) },
+      "could not be read",
+    ],
+  ])(
+    "refuses a set with %s before any model call",
+    async (_, comments, message) => {
+      const staff = await makeUser(
+        `rubric-bad-set-${Math.random()}@x.test`,
+        "admin"
+      );
+      invoke.mockClear();
+      await expect(
+        gradeRubricSubmissionAs(
+          staff,
+          gradeForm({
+            cannedComments: JSON.stringify({ mode: "mixed", comments }),
+          }),
+          invoke
+        )
+      ).rejects.toThrow(message);
+      expect(invoke).not.toHaveBeenCalled();
+    }
+  );
+
+  it("refuses a first pass that picked a comment not in the set", async () => {
+    const staff = await makeUser("rubric-stray-pick@x.test", "instructor");
+    const firstPass = Object.entries(SCORES).map(([criterionId, score]) => ({
+      criterionId,
+      ...score,
+      canned: criterionId === "c2" ? ["Not in the set."] : [],
+    }));
+    invoke.mockClear();
+    await expect(
+      reviewRubricGradeAs(
+        staff,
+        gradeForm({
+          cannedComments: JSON.stringify(set),
+          firstPass: JSON.stringify(firstPass),
+        }),
+        invoke
+      )
+    ).rejects.toThrow("do not match the canned comments");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("generates a draft for staff from the rubric alone, metered", async () => {
+    const staff = await makeUser("rubric-generate@x.test", "instructor");
+    const generating = vi.fn(
+      async (_body: Record<string, unknown>): Promise<MantleResponse> => ({
+        status: "completed",
+        output: [
+          {
+            type: "function_call",
+            name: CANNED_TOOL_NAME,
+            arguments: JSON.stringify({
+              c1: ["No inputs named."],
+              c2: ["No hardware model."],
+              c3: ["No table."],
+              c4: ["No conclusion section."],
+            }),
+          },
+        ],
+        usage: { input_tokens: 800, output_tokens: 200 },
+      })
+    );
+    const { submission: _, ...fields } = Object.fromEntries(gradeForm());
+    const comments = await generateCannedCommentsAs(
+      staff,
+      form(fields as Record<string, string>),
+      generating
+    );
+    expect(comments.c3).toEqual(["No table."]);
+    const rows = await db
+      .select()
+      .from(aiReviewUsage)
+      .where(eq(aiReviewUsage.userId, staff.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ feature: "rubric-test", inputTokens: 800 });
+  });
+
+  it("refuses to generate for a non-staff user", async () => {
+    const student = await makeUser("rubric-generate-student@x.test", "user");
+    invoke.mockClear();
+    await expect(
+      generateCannedCommentsAs(student, gradeForm(), invoke)
+    ).rejects.toThrow();
     expect(invoke).not.toHaveBeenCalled();
   });
 });

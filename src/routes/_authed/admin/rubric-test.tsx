@@ -3,8 +3,11 @@ import { FileText, TriangleAlert, Upload, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { ExportCsvButton } from "#/components/export-csv-button";
 import { useFilePicker } from "#/components/placement/file-picker-button";
+import { CannedCommentsEditor } from "#/components/rubric-test/canned-comments-editor";
 import { PassPicker } from "#/components/rubric-test/pass-picker";
+import { RubricFileButton } from "#/components/rubric-test/rubric-file-button";
 import { SubmissionCard } from "#/components/rubric-test/submission-card";
+import { useCannedDrafts } from "#/components/rubric-test/use-canned-drafts";
 import { useRubricTestRun } from "#/components/rubric-test/use-rubric-test-run";
 import {
   Breadcrumb,
@@ -26,6 +29,7 @@ import {
   SelectValue,
 } from "#/components/ui/select";
 import { requireStaff } from "#/lib/access-denied";
+import { cannedCommentsToSend } from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { parseCanvasRubricCsv } from "#/lib/canvas-rubric";
 import { errorMessage } from "#/lib/error-message";
@@ -71,6 +75,7 @@ function RubricTestPage() {
   const [files, setFiles] = useState<PickedFile[]>([]);
   const [fileNotice, setFileNotice] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
+  const canned = useCannedDrafts(rubricName);
   const { retry, run, running, start } = useRubricTestRun();
   const pdfInput = useRef<HTMLInputElement>(null);
   const rubricSelectId = useId();
@@ -89,6 +94,9 @@ function RubricTestPage() {
       try {
         const rubrics = parseCanvasRubricCsv(text);
         setRubricFile({ csv: text, fileName, rubrics });
+        // Comment ids are positions in a rubric, so a set never carries over
+        // to another file's; the button asked before this pick.
+        canned.clear();
         setRubricName(rubrics[0]?.name ?? null);
       } catch (error) {
         setRubricError(errorMessage(error, `Could not read ${fileName}.`));
@@ -101,6 +109,11 @@ function RubricTestPage() {
   const rubric =
     rubricFile?.rubrics.find((candidate) => candidate.name === rubricName) ??
     null;
+  // Own words join the set only from a run graded with one, on the rubric
+  // still chosen, whose ids that set's comments are.
+  const canAdd = Boolean(run?.config.canned) && run?.config.rubric === rubric;
+  const addable = (criterionId: string, text: string) =>
+    canAdd ? canned.adder(criterionId, text) : null;
 
   function addFiles(picked: FileList | null) {
     const skipped: string[] = [];
@@ -136,9 +149,20 @@ function RubricTestPage() {
       setStartError("Add at least one PDF.");
       return;
     }
+    const sending = cannedCommentsToSend(rubric, canned.draft, canned.mode);
+    if ("error" in sending) {
+      setStartError(sending.error);
+      return;
+    }
     setStartError(null);
     start(
-      { grading, review, rubric, rubricCsv: rubricFile.csv },
+      {
+        canned: sending.set,
+        grading,
+        review,
+        rubric,
+        rubricCsv: rubricFile.csv,
+      },
       files.map((picked) => picked.file)
     );
   }
@@ -170,15 +194,11 @@ function RubricTestPage() {
         <div className="flex flex-wrap items-end gap-4">
           <div>
             <p className="mb-1.5 text-sm font-medium">Rubric</p>
-            <Button
-              onClick={rubricPicker.open}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              <Upload aria-hidden="true" />
-              {rubricFile ? rubricFile.fileName : "Choose rubric CSV"}
-            </Button>
+            <RubricFileButton
+              fileName={rubricFile?.fileName}
+              onOpen={rubricPicker.open}
+              savedComments={canned.savedCount}
+            />
             {rubricPicker.input}
           </div>
           {rubricFile && rubricFile.rubrics.length > 1 && (
@@ -228,6 +248,18 @@ function RubricTestPage() {
           Higher effort reads more closely, takes longer and costs more, and
           each pass must finish within 60 seconds.
         </p>
+
+        {rubricFile && rubric && (
+          <CannedCommentsEditor
+            draft={canned.draft}
+            grading={grading}
+            mode={canned.mode}
+            onChange={canned.setDraft}
+            onModeChange={canned.setMode}
+            rubric={rubric}
+            rubricCsv={rubricFile.csv}
+          />
+        )}
 
         <div>
           <p className="mb-1.5 text-sm font-medium">Submissions</p>
@@ -341,7 +373,8 @@ function RubricTestPage() {
                     run.items.map((item) => ({
                       fileName: item.file.name,
                       status: item.status,
-                    }))
+                    })),
+                    run.config.canned !== null
                   )
                 )
               }
@@ -349,7 +382,9 @@ function RubricTestPage() {
           </div>
           {run.items.map((item) => (
             <SubmissionCard
+              addable={addable}
               fileName={item.file.name}
+              gradedWithSet={run.config.canned !== null}
               key={item.id}
               onRetry={() => retry(item)}
               retryDisabled={running}

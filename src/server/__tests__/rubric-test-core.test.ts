@@ -1,6 +1,11 @@
 import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it, vi } from "vitest";
 import type { MantleResponse } from "#/lib/_internal/bedrock-mantle";
+import type { CannedCommentSet } from "#/lib/canned-comments";
+import {
+  GENERATED_CANNED_COMMENTS,
+  MAX_CANNED_COMMENT_LENGTH,
+} from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { MAX_CRITERION_RATINGS } from "#/lib/canvas-rubric";
 import { MAX_SCORE_COMMENT_LENGTH } from "#/lib/rubric-test";
@@ -10,11 +15,18 @@ import {
   tagsIn,
 } from "#/test/shared/arbitraries";
 import {
+  CANNED_INSTRUCTIONS,
+  CANNED_TOOL_NAME,
+  cannedToolParameters,
   firstPassSource,
   GRADE_INSTRUCTIONS,
+  gradeInstructions,
+  parseGeneratedComments,
   parseScores,
   REVIEW_INSTRUCTIONS,
+  reviewInstructions,
   rubricSource,
+  runCannedCommentGeneration,
   runRubricGrade,
   runRubricReview,
   SCORE_TOOL_NAME,
@@ -248,7 +260,7 @@ describe("firstPassSource", () => {
     "escapes the first pass's comments, which are model output about the PDF",
     (comment) => {
       const source = firstPassSource([
-        { criterionId: "c1", points: 2.5, comment },
+        { criterionId: "c1", points: 2.5, canned: [], comment },
       ]);
       expect(strayBrackets(source)).toBe(0);
       expect(tagsIn(source)).toEqual([
@@ -264,10 +276,16 @@ describe("firstPassSource", () => {
 describe("parseScores", () => {
   it("returns one score per criterion, in rubric order, range points rounded", () => {
     expect(parseScores(toolResponse(GOOD), RUBRIC)).toEqual([
-      { criterionId: "c1", points: 2.5, comment: "No hardware model." },
+      {
+        criterionId: "c1",
+        points: 2.5,
+        canned: [],
+        comment: "No hardware model.",
+      },
       {
         criterionId: "c2",
         points: 3.33,
+        canned: [],
         comment: "Table covers two of three algorithms.",
       },
     ]);
@@ -317,6 +335,7 @@ describe("runRubricGrade", () => {
       RUBRIC,
       "JVBERi0=",
       { model: "openai.gpt-6.2-sol", effort: "high" },
+      null,
       invoke
     );
     expect(run).toMatchObject({
@@ -357,6 +376,7 @@ describe("runRubricGrade", () => {
       RUBRIC,
       "JVBERi0=",
       { model: "openai.gpt-6-luna", effort: "medium" },
+      null,
       () =>
         Promise.reject(new Error("Bedrock Mantle returned 400: secret detail"))
     );
@@ -376,6 +396,7 @@ describe("runRubricGrade", () => {
       RUBRIC,
       "JVBERi0=",
       { model: "openai.gpt-6-luna", effort: "medium" },
+      null,
       () => Promise.resolve(toolResponse(GOOD, "incomplete"))
     );
     expect(run.outcome).toBe("truncated");
@@ -391,14 +412,15 @@ describe("runRubricReview", () => {
       toolResponse(GOOD)
     );
     const firstPass = [
-      { criterionId: "c1", points: 5, comment: "Fine." },
-      { criterionId: "c2", points: 5, comment: "Fine." },
+      { criterionId: "c1", points: 5, canned: [], comment: "Fine." },
+      { criterionId: "c2", points: 5, canned: [], comment: "Fine." },
     ];
     const run = await runRubricReview(
       RUBRIC,
       "JVBERi0=",
       firstPass,
       { model: "openai.gpt-6.1-terra", effort: "low" },
+      null,
       invoke
     );
     expect(run).toMatchObject({
@@ -417,5 +439,262 @@ describe("runRubricReview", () => {
     expect(body.input[0].content[0].text).toBe(
       `${rubricSource(RUBRIC)}\n\n${firstPassSource(firstPass)}`
     );
+  });
+});
+
+const SET: CannedCommentSet = {
+  mode: "mixed",
+  comments: { c1: ["No hardware model.", "No repetitions."] },
+};
+const CANNED_ONLY: CannedCommentSet = { ...SET, mode: "canned-only" };
+
+describe("with canned comments", () => {
+  it("sends exactly today's instructions, rubric and schema with no set", () => {
+    expect(gradeInstructions(null)).toBe(GRADE_INSTRUCTIONS);
+    expect(reviewInstructions(null)).toBe(REVIEW_INSTRUCTIONS);
+    expect(rubricSource(RUBRIC, null)).toBe(rubricSource(RUBRIC));
+    expect(scoreToolParameters(RUBRIC, null)).toEqual(
+      scoreToolParameters(RUBRIC)
+    );
+    expect(firstPassSource([], null)).toBe(firstPassSource([]));
+  });
+
+  it("adds the pick rule after the scoring rules, own words by mode", () => {
+    const mixed = gradeInstructions(SET);
+    const only = gradeInstructions(CANNED_ONLY);
+    for (const instructions of [mixed, only]) {
+      expect(instructions).toContain('put in "canned" the id of every');
+      expect(instructions).toContain(
+        "Respond only by calling the record_rubric_scores tool"
+      );
+    }
+    expect(mixed).toContain('Write "comment" only for something');
+    expect(only).not.toContain('Write "comment" only for something');
+    expect(reviewInstructions(SET)).toContain(
+      "Keep each pick that still names something"
+    );
+    expect(gradeInstructions(SET)).not.toContain("Keep each pick");
+  });
+
+  it("lists a criterion's comments under it by id, and only its own", () => {
+    const source = rubricSource(RUBRIC, SET);
+    expect(source).toContain(
+      '<canned_comment id="c1-1">No hardware model.</canned_comment>\n<canned_comment id="c1-2">No repetitions.</canned_comment>\n</criterion>'
+    );
+    expect(source.match(/<canned_comment /gu)).toHaveLength(2);
+  });
+
+  test.prop([tagBreakingText(["</canned_comment>", "</criterion>"])])(
+    "escapes a canned comment, which is staff's text",
+    (comment) => {
+      const source = rubricSource(RUBRIC, {
+        mode: "mixed",
+        comments: { c1: [comment] },
+      });
+      expect(strayBrackets(source)).toBe(0);
+      expect(tagsIn(source)).toContain('<canned_comment id="c1-1">');
+    }
+  );
+
+  it("picks from a closed list where a criterion has comments", () => {
+    const mixed = scoreToolParameters(RUBRIC, SET).properties;
+    expect(mixed.c1).toMatchObject({
+      required: ["canned", "comment", "points"],
+      properties: {
+        canned: {
+          type: "array",
+          maxItems: 2,
+          items: { type: "string", enum: ["c1-1", "c1-2"] },
+        },
+      },
+    });
+    expect(mixed.c2).toEqual(scoreToolParameters(RUBRIC).properties.c2);
+    const only = scoreToolParameters(RUBRIC, CANNED_ONLY).properties.c1;
+    expect(only.required).toEqual(["canned", "points"]);
+    expect(only.properties).not.toHaveProperty("comment");
+  });
+
+  it("turns picks into text in the set's order, a repeat once", () => {
+    const scores = parseScores(
+      toolResponse({
+        ...GOOD,
+        c1: { canned: ["c1-2", "c1-1", "c1-2"], comment: " ", points: 2.5 },
+      }),
+      RUBRIC,
+      SET
+    );
+    expect(scores[0]).toEqual({
+      criterionId: "c1",
+      points: 2.5,
+      canned: ["No hardware model.", "No repetitions."],
+      comment: "",
+    });
+    expect(scores[1]?.canned).toEqual([]);
+  });
+
+  it("writes no words for a criterion graded canned-only", () => {
+    const scores = parseScores(
+      toolResponse({ ...GOOD, c1: { canned: [], points: 5 } }),
+      RUBRIC,
+      CANNED_ONLY
+    );
+    expect(scores[0]).toMatchObject({ canned: [], comment: "" });
+  });
+
+  it.each([
+    ["an id not in the set", { canned: ["c1-3"], comment: "", points: 5 }],
+    ["another criterion's id", { canned: ["c2-1"], comment: "", points: 5 }],
+    ["no picks at all", { comment: "", points: 5 }],
+  ])("refuses %s", (_, c1) => {
+    expect(() =>
+      parseScores(toolResponse({ ...GOOD, c1 }), RUBRIC, SET)
+    ).toThrow("Couldn't grade this submission");
+  });
+
+  it("gives the review the first pass's picks as ids", () => {
+    const source = firstPassSource(
+      [
+        {
+          criterionId: "c1",
+          points: 2.5,
+          canned: ["No repetitions."],
+          comment: "",
+        },
+        { criterionId: "c2", points: 5, canned: [], comment: "Fine." },
+      ],
+      SET
+    );
+    expect(source).toContain(
+      '<score criterion="c1" points="2.5" canned="c1-2"></score>'
+    );
+    expect(source).toContain('<score criterion="c2" points="5">Fine.</score>');
+  });
+
+  it("grades and reviews with the set in the prompt and the schema", async () => {
+    const invoke = vi.fn(async (_body: Record<string, unknown>) =>
+      toolResponse({
+        ...GOOD,
+        c1: { canned: ["c1-1"], comment: "", points: 2.5 },
+      })
+    );
+    const choice = { model: "openai.gpt-6.2-sol", effort: "high" } as const;
+    const graded = await runRubricGrade(
+      RUBRIC,
+      "JVBERi0=",
+      choice,
+      SET,
+      invoke
+    );
+    const first = graded.result?.scores ?? [];
+    await runRubricReview(RUBRIC, "JVBERi0=", first, choice, SET, invoke);
+    const [grade, review] = invoke.mock.calls.map(
+      (call) =>
+        call[0] as unknown as {
+          input: [{ content: [{ text: string }] }];
+          instructions: string;
+          tools: [{ parameters: unknown }];
+        }
+    );
+    expect(grade?.instructions).toBe(gradeInstructions(SET));
+    expect(grade?.input[0].content[0].text).toBe(rubricSource(RUBRIC, SET));
+    expect(grade?.tools[0].parameters).toEqual(
+      scoreToolParameters(RUBRIC, SET)
+    );
+    expect(review?.instructions).toBe(reviewInstructions(SET));
+    expect(review?.input[0].content[0].text).toContain('canned="c1-1"');
+  });
+});
+
+function commentResponse(input: unknown, status = "completed"): MantleResponse {
+  return {
+    status,
+    output: [
+      {
+        type: "function_call",
+        name: CANNED_TOOL_NAME,
+        arguments: JSON.stringify(input),
+      },
+    ],
+    usage: { input_tokens: 500, output_tokens: 200 },
+  };
+}
+
+describe("generating canned comments", () => {
+  it("asks for a bounded list for every criterion", () => {
+    const parameters = cannedToolParameters(RUBRIC);
+    expect(parameters.required).toEqual(["c1", "c2"]);
+    expect(parameters.properties.c1).toEqual({
+      type: "array",
+      items: { type: "string" },
+      minItems: 1,
+      maxItems: GENERATED_CANNED_COMMENTS,
+    });
+  });
+
+  it("keeps the comments staff can use and drops the rest", () => {
+    expect(
+      parseGeneratedComments(
+        commentResponse({
+          c1: [
+            " No  hardware model. ",
+            "No hardware model.",
+            "x".repeat(MAX_CANNED_COMMENT_LENGTH + 1),
+            "No repetitions.",
+          ],
+          c2: ["One.", "Two.", "Three.", "Four.", "Five.", "Six.", "Seven."],
+        }),
+        RUBRIC
+      )
+    ).toEqual({
+      c1: ["No hardware model.", "No repetitions."],
+      c2: ["One.", "Two.", "Three.", "Four.", "Five.", "Six."],
+    });
+  });
+
+  it.each([
+    ["no tool call", { status: "completed", output: [] }, "Couldn't write"],
+    [
+      "nothing usable",
+      commentResponse({ c1: [" "], c2: [] }),
+      "Couldn't write",
+    ],
+    [
+      "a truncated answer",
+      commentResponse({}, "incomplete"),
+      "ran out of room",
+    ],
+  ])("refuses %s", (_, response, message) => {
+    expect(() =>
+      parseGeneratedComments(response as MantleResponse, RUBRIC)
+    ).toThrow(message);
+  });
+
+  it("sends the rubric alone, on the model and effort picked", async () => {
+    const invoke = vi.fn(async (_body: Record<string, unknown>) =>
+      commentResponse({ c1: ["No repetitions."], c2: ["No table."] })
+    );
+    const run = await runCannedCommentGeneration(
+      RUBRIC,
+      { model: "openai.gpt-6.2-sol", effort: "low" },
+      invoke
+    );
+    expect(run).toMatchObject({
+      outcome: "ok",
+      model: "openai.gpt-6.2-sol",
+      reasoningEffort: "low",
+      result: { c1: ["No repetitions."], c2: ["No table."] },
+    });
+    const body = invoke.mock.calls[0]?.[0] as unknown as {
+      input: [{ content: { type: string; text?: string }[] }];
+      instructions: string;
+      store: boolean;
+      tool_choice: { name: string };
+    };
+    expect(body.input[0].content).toEqual([
+      { type: "input_text", text: rubricSource(RUBRIC) },
+    ]);
+    expect(body.instructions).toBe(CANNED_INSTRUCTIONS);
+    expect(body.tool_choice.name).toBe(CANNED_TOOL_NAME);
+    expect(body.store).toBe(false);
   });
 });

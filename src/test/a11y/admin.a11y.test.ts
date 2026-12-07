@@ -103,21 +103,25 @@ async function answerRubricPasses(page: Page): Promise<void> {
       {
         criterionId: "c1",
         points: 5,
+        canned: [],
         comment: "Names all three algorithms and the input range.",
       },
       {
         criterionId: "c2",
         points: 2.5,
+        canned: [],
         comment: "Does not identify the hardware model.",
       },
       {
         criterionId: "c3",
         points: 0,
+        canned: [],
         comment: "No best, average and worst case table.",
       },
       {
         criterionId: "c4",
         points: 0,
+        canned: [],
         comment: "No separate conclusion section.",
       },
     ],
@@ -188,6 +192,115 @@ test("admin rubric test, a graded and reviewed PDF", async ({ page }) => {
 
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(card.getByText("8 / 20")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await checkA11y(page);
+});
+
+/**
+ * Generating and grading with canned comments, both answered from fixed
+ * results: a draft set, then a graded card with canned picks, the grader's own
+ * words and the button that adds them to the set (#932).
+ */
+async function answerCannedComments(page: Page): Promise<void> {
+  const generated = {
+    c1: ["Does not name the input sizes.", "Does not state the question."],
+    c2: [
+      "Does not identify the hardware model.",
+      "Does not give the number of repetitions.",
+    ],
+    c3: ["No best, average and worst case table."],
+    c4: ["No conclusion section of its own."],
+  };
+  const first = {
+    model: "openai.gpt-6.2-sol",
+    effort: "medium",
+    total: 7.5,
+    scores: [
+      { criterionId: "c1", points: 5, canned: [], comment: "" },
+      {
+        criterionId: "c2",
+        points: 2.5,
+        canned: ["Does not identify the hardware model."],
+        comment: "",
+      },
+      {
+        criterionId: "c3",
+        points: 0,
+        canned: ["No best, average and worst case table."],
+        comment: "",
+      },
+      {
+        criterionId: "c4",
+        points: 0,
+        canned: [],
+        comment: "Ends on the discussion with no summary.",
+      },
+    ],
+  };
+  const reviewed = { ...first, model: "openai.gpt-6-luna" };
+  await page.route("**/_serverFn/**", async (route) => {
+    const body = route.request().postDataBuffer()?.toString("latin1") ?? "";
+    if (
+      route.request().method() !== "POST" ||
+      !body.includes('name="rubric"')
+    ) {
+      return route.fallback();
+    }
+    let result: unknown = first;
+    if (!body.includes('name="submission"')) {
+      result = generated;
+    } else if (body.includes('name="firstPass"')) {
+      result = reviewed;
+    }
+    return route.fulfill({
+      body: JSON.stringify({ result }),
+      contentType: "application/json",
+    });
+  });
+}
+
+test("admin rubric test, canned comments", async ({ page }) => {
+  await answerCannedComments(page);
+  await page.goto("/admin/rubric-test");
+  await waitForHydration(page);
+  await page
+    .getByLabel("Rubric CSV file")
+    .setInputFiles(
+      join(__dirname, "../../lib/__tests__/fixtures/canvas-rubric-export.csv")
+    );
+  await page.getByRole("button", { name: /^Generate with /u }).click();
+  await expect(page.getByText("Draft, not used yet")).toBeVisible();
+  await expect(page.getByLabel("Method, comment 2")).toHaveValue(
+    "Does not give the number of repetitions."
+  );
+  await checkA11y(page);
+
+  await page.getByRole("button", { name: "Use these comments" }).click();
+  await expect(page.getByText(/^Used when you grade\./u)).toBeVisible();
+  await page.getByLabel("Submission PDFs").setInputFiles({
+    buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+    mimeType: "application/pdf",
+    name: "sample-a.pdf",
+  });
+  await page.getByRole("button", { name: "Grade 1 PDF" }).click();
+  const card = page.getByRole("region", { name: "sample-a.pdf" });
+  await expect(card.getByText("7.5 / 20")).toBeVisible();
+  // Each row renders its comments twice, one copy per width.
+  await expect(
+    card.getByText("Own words").filter({ visible: true })
+  ).toBeVisible();
+  await checkA11y(page);
+
+  await card.getByRole("button", { name: "Add to comments" }).first().click();
+  await expect(page.getByLabel("Conclusion, comment 2")).toHaveValue(
+    "Ends on the discussion with no summary."
+  );
+  await expect(
+    card.getByRole("button", { name: "Add to comments" })
+  ).toHaveCount(0);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(card.getByText("7.5 / 20")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await checkA11y(page);
 });

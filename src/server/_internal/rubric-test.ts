@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { requireUser } from "#/lib/_internal/auth-guards";
 import type { ResponsesFn } from "#/lib/_internal/bedrock-mantle";
+import type { CannedCommentSet, CannedComments } from "#/lib/canned-comments";
+import {
+  CANNED_COMMENT_MODES,
+  cleanCannedComments,
+  MAX_CANNED_COMMENT_LENGTH,
+  MAX_CANNED_COMMENTS,
+} from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { parseCanvasRubricCsv } from "#/lib/canvas-rubric";
 import type {
@@ -20,7 +27,11 @@ import {
 import { assertStaff } from "#/lib/viewer";
 import { recordReviewUsage } from "./ai-review-usage";
 import type { RubricRun } from "./rubric-test-core";
-import { runRubricGrade, runRubricReview } from "./rubric-test-core";
+import {
+  runCannedCommentGeneration,
+  runRubricGrade,
+  runRubricReview,
+} from "./rubric-test-core";
 
 interface AuthUser {
   id: string;
@@ -90,15 +101,54 @@ function readChoice(form: FormData): RubricPassChoice {
   return { model, effort };
 }
 
+const setSchema = z.object({
+  mode: z.enum(CANNED_COMMENT_MODES),
+  comments: z.record(
+    z.string(),
+    z.array(z.string().max(MAX_CANNED_COMMENT_LENGTH)).max(MAX_CANNED_COMMENTS)
+  ),
+});
+
+/**
+ * The canned comments the page accepted, or null for none. They are staff's
+ * text and go into the prompt, so the server cleans them with the page's own
+ * rules rather than trusting that the page did; a set with no comment left
+ * grades exactly as no set.
+ */
+function readCannedComments(
+  form: FormData,
+  rubric: CanvasRubric
+): CannedCommentSet | null {
+  const text = form.get("cannedComments");
+  if (text === null) {
+    return null;
+  }
+  let set: z.infer<typeof setSchema>;
+  try {
+    set = setSchema.parse(JSON.parse(String(text)));
+  } catch (error) {
+    throw new Error("The canned comments could not be read.", {
+      cause: error,
+    });
+  }
+  const comments = cleanCannedComments(rubric, set.comments);
+  return comments ? { comments, mode: set.mode } : null;
+}
+
 /**
  * The first pass comes back from the browser, so it is checked against the
- * rubric before the review model reads it: one score per criterion id, no
- * strays.
+ * rubric and the set before the review model reads it: one score per
+ * criterion id, no strays, and every pick one of its criterion's comments.
  */
-function readFirstPass(form: FormData, rubric: CanvasRubric): CriterionScore[] {
+function readFirstPass(
+  form: FormData,
+  rubric: CanvasRubric,
+  set: CannedCommentSet | null
+): CriterionScore[] {
   const scoreSchema = z.object({
     criterionId: z.string(),
     points: z.number().finite(),
+    canned: z.array(z.string()).max(MAX_CANNED_COMMENTS),
     comment: z.string().max(MAX_SCORE_COMMENT_LENGTH),
   });
   let scores: CriterionScore[];
@@ -116,6 +166,15 @@ function readFirstPass(form: FormData, rubric: CanvasRubric): CriterionScore[] {
   ) {
     throw new Error("The first-pass scores do not match the rubric.");
   }
+  const picksFit = scores.every((score) => {
+    const comments = set?.comments[score.criterionId] ?? [];
+    return score.canned.every((text) => comments.includes(text));
+  });
+  if (!picksFit) {
+    throw new Error(
+      "The first-pass comments do not match the canned comments."
+    );
+  }
   return scores;
 }
 
@@ -123,7 +182,7 @@ function readFirstPass(form: FormData, rubric: CanvasRubric): CriterionScore[] {
  * Metered on whether a paid call happened, as every Mantle feature is; there
  * is no limit to check first (see `AiFeature`).
  */
-async function finish(viewer: AuthUser, run: RubricRun) {
+async function finish<T>(viewer: AuthUser, run: RubricRun<T>): Promise<T> {
   if (run.called) {
     await recordReviewUsage({
       feature: "rubric-test",
@@ -136,7 +195,7 @@ async function finish(viewer: AuthUser, run: RubricRun) {
       outcome: run.outcome,
     });
   }
-  if (run.error || !run.result) {
+  if (run.error || run.result === null) {
     throw new Error(run.error ?? "Couldn't grade this submission.");
   }
   return run.result;
@@ -156,8 +215,9 @@ export async function gradeRubricSubmissionAs(
   assertStaff(viewer);
   const rubric = readRubric(form);
   const choice = readChoice(form);
+  const set = readCannedComments(form, rubric);
   const pdf = await readSubmission(form);
-  return finish(viewer, await runRubricGrade(rubric, pdf, choice, invoke));
+  return finish(viewer, await runRubricGrade(rubric, pdf, choice, set, invoke));
 }
 
 /** The second pass, with the first pass's scores to check. */
@@ -169,11 +229,30 @@ export async function reviewRubricGradeAs(
   assertStaff(viewer);
   const rubric = readRubric(form);
   const choice = readChoice(form);
-  const firstPass = readFirstPass(form, rubric);
+  const set = readCannedComments(form, rubric);
+  const firstPass = readFirstPass(form, rubric, set);
   const pdf = await readSubmission(form);
   return finish(
     viewer,
-    await runRubricReview(rubric, pdf, firstPass, choice, invoke)
+    await runRubricReview(rubric, pdf, firstPass, choice, set, invoke)
+  );
+}
+
+/**
+ * A draft set of canned comments for staff to review: one call with the
+ * Grading pass's model and effort, sent the rubric and no PDF.
+ */
+export async function generateCannedCommentsAs(
+  viewer: AuthUser,
+  form: FormData,
+  invoke?: ResponsesFn
+): Promise<CannedComments> {
+  assertStaff(viewer);
+  const rubric = readRubric(form);
+  const choice = readChoice(form);
+  return finish(
+    viewer,
+    await runCannedCommentGeneration(rubric, choice, invoke)
   );
 }
 
@@ -185,4 +264,9 @@ export async function gradeRubricSubmissionForCurrentUser(form: FormData) {
 export async function reviewRubricGradeForCurrentUser(form: FormData) {
   const viewer = await requireUser();
   return reviewRubricGradeAs(viewer, form);
+}
+
+export async function generateCannedCommentsForCurrentUser(form: FormData) {
+  const viewer = await requireUser();
+  return generateCannedCommentsAs(viewer, form);
 }

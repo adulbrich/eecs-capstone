@@ -115,6 +115,9 @@ export const MAX_SCORE_COMMENT_LENGTH = 2000;
 
 /** One criterion's score from one pass. */
 export interface CriterionScore {
+  /** The canned comments the pass picked, in the set's order (#932). */
+  canned: string[];
+  /** The grader's own words: blank when its canned picks say it all. */
   comment: string;
   criterionId: string;
   points: number;
@@ -141,6 +144,7 @@ export interface GradedSubmission {
 }
 
 interface CsvRow {
+  canned: string[];
   comment: string;
   criterion: string;
   fileName: string;
@@ -153,23 +157,38 @@ interface CsvRow {
   reviewer: string;
 }
 
-const CSV_COLUMNS: CsvColumn<CsvRow>[] = [
-  { header: "File", value: (row) => row.fileName },
-  { header: "Criterion", value: (row) => row.criterion },
-  { header: "Points possible", value: (row) => row.pointsPossible },
-  { header: "First pass", value: (row) => row.firstPass },
-  { header: "Reviewed", value: (row) => row.reviewed },
-  {
-    header: "Changed",
-    value: (row) =>
-      row.reviewed !== null && row.reviewed !== row.firstPass ? "yes" : "",
-  },
-  { header: "Comment", value: (row) => row.comment },
-  { header: "Grading model", value: (row) => row.gradingModel },
-  { header: "Grading effort", value: (row) => row.gradingEffort },
-  { header: "Reviewer", value: (row) => row.reviewer },
-  { header: "Review effort", value: (row) => row.reviewEffort },
-];
+/**
+ * With canned comments, the picks and the grader's own words in columns of
+ * their own, so a reader tells reviewed wording from new (#932); without, the
+ * one comment column a run has always had.
+ */
+function csvColumns(gradedWithSet: boolean): CsvColumn<CsvRow>[] {
+  const comments: CsvColumn<CsvRow>[] = gradedWithSet
+    ? [
+        // One comment a line: a canned comment may hold the "; " that
+        // `toCsv` joins an array with.
+        { header: "Canned comments", value: (row) => row.canned.join("\n") },
+        { header: "Own words", value: (row) => row.comment },
+      ]
+    : [{ header: "Comment", value: (row) => row.comment }];
+  return [
+    { header: "File", value: (row) => row.fileName },
+    { header: "Criterion", value: (row) => row.criterion },
+    { header: "Points possible", value: (row) => row.pointsPossible },
+    { header: "First pass", value: (row) => row.firstPass },
+    { header: "Reviewed", value: (row) => row.reviewed },
+    {
+      header: "Changed",
+      value: (row) =>
+        row.reviewed !== null && row.reviewed !== row.firstPass ? "yes" : "",
+    },
+    ...comments,
+    { header: "Grading model", value: (row) => row.gradingModel },
+    { header: "Grading effort", value: (row) => row.gradingEffort },
+    { header: "Reviewer", value: (row) => row.reviewer },
+    { header: "Review effort", value: (row) => row.reviewEffort },
+  ];
+}
 
 /**
  * One row per PDF and criterion, for every PDF with at least a first pass. A
@@ -178,7 +197,8 @@ const CSV_COLUMNS: CsvColumn<CsvRow>[] = [
  */
 export function rubricTestCsv(
   rubric: CanvasRubric,
-  submissions: GradedSubmission[]
+  submissions: GradedSubmission[],
+  gradedWithSet = false
 ): string {
   const rows = submissions.flatMap(({ fileName, status }) => {
     const first = "first" in status ? status.first : undefined;
@@ -189,13 +209,17 @@ export function rubricTestCsv(
     return rubric.criteria.map((criterion, i) => {
       const firstScore = first.scores[i];
       const reviewedScore = reviewed?.scores[i];
+      // Picks and own words from one pass, so a row never pairs the review's
+      // picks with the first pass's words.
+      const shown = reviewedScore ?? firstScore;
       return {
         fileName,
         criterion: criterion.name,
         pointsPossible: criterion.maxPoints,
         firstPass: firstScore?.points ?? 0,
         reviewed: reviewedScore?.points ?? null,
-        comment: reviewedScore?.comment ?? firstScore?.comment ?? "",
+        canned: shown?.canned ?? [],
+        comment: shown?.comment ?? "",
         gradingModel: rubricTestModelLabel(first.model),
         gradingEffort: rubricTestEffortLabel(first.effort),
         reviewer: reviewed ? rubricTestModelLabel(reviewed.model) : "",
@@ -203,5 +227,5 @@ export function rubricTestCsv(
       };
     });
   });
-  return toCsv(CSV_COLUMNS, rows);
+  return toCsv(csvColumns(gradedWithSet), rows);
 }

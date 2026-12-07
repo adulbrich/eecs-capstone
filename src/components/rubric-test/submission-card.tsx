@@ -1,4 +1,4 @@
-import { RotateCw } from "lucide-react";
+import { Plus, RotateCw } from "lucide-react";
 import { Badge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -83,23 +83,29 @@ function Totals({
 
 /**
  * One PDF's result: the reviewed score beside the first pass's for every
- * criterion, with the reviewer's comment, which replaces the first pass's.
+ * criterion, with the reviewer's comments, which replace the first pass's.
  * A changed score is badged, because a disagreement between the two passes is
  * the thing a rubric tester most wants to see.
  */
 export function SubmissionCard({
+  addable,
   fileName,
   onRetry,
   retryDisabled,
   rubric,
   status,
+  gradedWithSet,
 }: {
+  /** The handler that adds an own-words comment to the set, where it may. */
+  addable: (criterionId: string, text: string) => (() => void) | null;
   fileName: string;
   onRetry: () => void;
   /** While a run is going, so a retry never adds a fourth request. */
   retryDisabled: boolean;
   rubric: CanvasRubric;
   status: SubmissionStatus;
+  /** Whether the run graded with canned comments. */
+  gradedWithSet: boolean;
 }) {
   const first = "first" in status ? status.first : undefined;
   const reviewed = status.phase === "done" ? status.reviewed : undefined;
@@ -147,7 +153,9 @@ export function SubmissionCard({
         )}
         {first && (
           <ScoreTable
+            addable={addable}
             first={first.scores}
+            gradedWithSet={gradedWithSet}
             reviewed={reviewed?.scores}
             rubric={rubric}
           />
@@ -161,13 +169,17 @@ export function SubmissionCard({
 const HEAD = "text-muted-foreground h-auto py-1.5 text-xs";
 
 function ScoreTable({
+  addable,
   first,
   reviewed,
   rubric,
+  gradedWithSet,
 }: {
+  addable: (criterionId: string, text: string) => (() => void) | null;
   first: CriterionScore[];
   reviewed: CriterionScore[] | undefined;
   rubric: CanvasRubric;
+  gradedWithSet: boolean;
 }) {
   return (
     <Table
@@ -200,7 +212,15 @@ function ScoreTable({
         {rubric.criteria.map((criterion, i) => {
           const firstScore = first[i];
           const reviewedScore = reviewed?.[i];
-          const comment = reviewedScore?.comment ?? firstScore?.comment;
+          // Picks and own words from one pass, as the CSV takes them.
+          const shown = reviewedScore ?? firstScore;
+          const comments = shown && (
+            <Comments
+              add={shown.comment ? addable(criterion.id, shown.comment) : null}
+              gradedWithSet={gradedWithSet}
+              score={shown}
+            />
+          );
           const changed =
             reviewedScore !== undefined &&
             reviewedScore.points !== firstScore?.points;
@@ -217,9 +237,9 @@ function ScoreTable({
                 </span>
                 {/* Below md the comment sits under its criterion, so a phone
                     reads three columns instead of four. */}
-                <span className="text-muted-foreground mt-1 block md:hidden">
-                  {comment}
-                </span>
+                <div className="text-muted-foreground mt-1 md:hidden">
+                  {comments}
+                </div>
               </TableHead>
               <TableCell className="align-top tabular-nums">
                 {points(firstScore?.points)}
@@ -240,12 +260,71 @@ function ScoreTable({
                 )}
               </TableCell>
               <TableCell className="hidden align-top md:table-cell md:whitespace-normal">
-                {comment}
+                {comments}
               </TableCell>
             </TableRow>
           );
         })}
       </TableBody>
     </Table>
+  );
+}
+
+/**
+ * A criterion's canned picks, then the grader's own words. With a set, own
+ * words are labelled, since staff have not reviewed them, and can join the
+ * set; a criterion with neither says so rather than showing nothing.
+ */
+function Comments({
+  add,
+  score,
+  gradedWithSet,
+}: {
+  add: (() => void) | null;
+  score: CriterionScore;
+  gradedWithSet: boolean;
+}) {
+  if (!gradedWithSet) {
+    return score.comment;
+  }
+  if (score.canned.length === 0 && !score.comment) {
+    return <span className="text-muted-foreground">No comment</span>;
+  }
+  return (
+    <>
+      {score.canned.length > 0 && (
+        <ul className="space-y-0.5">
+          {score.canned.map((comment) => (
+            <li key={comment}>{comment}</li>
+          ))}
+        </ul>
+      )}
+      {score.comment && (
+        <p className={cn(score.canned.length > 0 && "mt-1")}>
+          {score.comment}{" "}
+          <Badge
+            style={{
+              backgroundColor: "var(--status-neutral-bg)",
+              color: "var(--status-neutral)",
+            }}
+            variant="status"
+          >
+            Own words
+          </Badge>
+          {add && (
+            <Button
+              className="ml-1"
+              onClick={add}
+              size="xs"
+              type="button"
+              variant="ghost"
+            >
+              <Plus aria-hidden="true" />
+              Add to comments
+            </Button>
+          )}
+        </p>
+      )}
+    </>
   );
 }
