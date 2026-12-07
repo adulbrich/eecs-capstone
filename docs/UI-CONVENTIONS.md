@@ -537,7 +537,8 @@ The one exception is a short summary inside a `Sheet` (`/admin/placement`'s
 analytics): a few fixed rows with nothing to sort, hide or restack use the plain
 `Table` from `#/components/ui/table`. It is `table-fixed` with set count-column
 widths, and its title cell is `truncate whitespace-nowrap` with the full text in a
-`title` attribute, so the counts stay in the Sheet at any width.
+`title` attribute, so the counts stay in the Sheet at any width. The rubric test's
+score grid uses it too: fixed rows, no sort.
 
 Give the hook `columns`, `defaultSort` and `storageKey`, then spread `tableProps`
 into the table, so the hook and the table cannot disagree about them. Row data

@@ -4,6 +4,7 @@ import { aiReviewUsage } from "#/db/schema";
 import { redactQueryError } from "#/lib/_internal/redact-query-error";
 import type {
   AiFeature,
+  LimitedAiFeature,
   ReviewOutcome,
   ReviewWindowCounts,
 } from "#/lib/ai-review-limits";
@@ -73,7 +74,7 @@ export async function countReviewsInWindows(
  */
 export async function assertWithinLimit(
   userId: string,
-  feature: AiFeature
+  feature: LimitedAiFeature
 ): Promise<void> {
   const message = limitVerdict(
     await countReviewsInWindows(userId, feature),

@@ -36,14 +36,25 @@ export type ReviewOutcome = "ok" | "truncated" | "failed";
  * meter, and the run on submit and the backfill do not, since charging a
  * proposer for a run they did not ask for could block the review they did ask
  * for. A cleanup row is the one with no project.
+ *
+ * `rubric-test` is metered and not limited: it is staff testing a rubric on
+ * their own PDFs, one row per pass, and there is no production count yet to
+ * size a limit from.
  */
-export type AiFeature = "review" | "scope" | "social-summary" | "categories";
+export type AiFeature = LimitedAiFeature | "rubric-test";
+
+export type LimitedAiFeature =
+  | "review"
+  | "scope"
+  | "social-summary"
+  | "categories";
 
 export const AI_FEATURE_NOUN: Record<AiFeature, string> = {
   review: "AI reviews",
   scope: "scope assessments",
   "social-summary": "social summary rewrites",
   categories: "category regenerations and cleanups",
+  "rubric-test": "rubric test passes",
 };
 
 /**
@@ -89,7 +100,7 @@ export function categoriesLimits(
 }
 
 const LIMIT_READERS: Record<
-  AiFeature,
+  LimitedAiFeature,
   (env: NodeJS.ProcessEnv) => ReviewLimits
 > = {
   review: reviewLimits,
@@ -99,7 +110,7 @@ const LIMIT_READERS: Record<
 };
 
 export function limitsFor(
-  feature: AiFeature,
+  feature: LimitedAiFeature,
   env: NodeJS.ProcessEnv = process.env
 ): ReviewLimits {
   return LIMIT_READERS[feature](env);

@@ -22,6 +22,7 @@ import { Route as ApiTrafficRouteImport } from './routes/api/traffic'
 import { Route as AuthedAdminIndexRouteImport } from './routes/_authed/admin/index'
 import { Route as AuthedAdminAnalyticsRouteImport } from './routes/_authed/admin/analytics'
 import { Route as AuthedAdminPlacementRouteImport } from './routes/_authed/admin/placement'
+import { Route as AuthedAdminRubricTestRouteImport } from './routes/_authed/admin/rubric-test'
 import { Route as AuthedAdminTrafficRouteImport } from './routes/_authed/admin/traffic'
 import { Route as AuthedInventoryNewRouteImport } from './routes/_authed/inventory/new'
 import { Route as AuthedInventoryRequestRouteImport } from './routes/_authed/inventory/request'
@@ -108,6 +109,11 @@ const AuthedAdminAnalyticsRoute = AuthedAdminAnalyticsRouteImport.update({
 const AuthedAdminPlacementRoute = AuthedAdminPlacementRouteImport.update({
   id: '/placement',
   path: '/placement',
+  getParentRoute: () => AuthedAdminRoute,
+} as any)
+const AuthedAdminRubricTestRoute = AuthedAdminRubricTestRouteImport.update({
+  id: '/rubric-test',
+  path: '/rubric-test',
   getParentRoute: () => AuthedAdminRoute,
 } as any)
 const AuthedAdminTrafficRoute = AuthedAdminTrafficRouteImport.update({
@@ -251,6 +257,7 @@ export interface FileRoutesByFullPath {
   '/api/traffic': typeof ApiTrafficRoute
   '/admin/analytics': typeof AuthedAdminAnalyticsRoute
   '/admin/placement': typeof AuthedAdminPlacementRoute
+  '/admin/rubric-test': typeof AuthedAdminRubricTestRoute
   '/admin/traffic': typeof AuthedAdminTrafficRoute
   '/inventory/new': typeof AuthedInventoryNewRoute
   '/inventory/request': typeof AuthedInventoryRequestRoute
@@ -287,6 +294,7 @@ export interface FileRoutesByTo {
   '/api/traffic': typeof ApiTrafficRoute
   '/admin/analytics': typeof AuthedAdminAnalyticsRoute
   '/admin/placement': typeof AuthedAdminPlacementRoute
+  '/admin/rubric-test': typeof AuthedAdminRubricTestRoute
   '/admin/traffic': typeof AuthedAdminTrafficRoute
   '/inventory/new': typeof AuthedInventoryNewRoute
   '/inventory/request': typeof AuthedInventoryRequestRoute
@@ -327,6 +335,7 @@ export interface FileRoutesById {
   '/_public/': typeof PublicIndexRoute
   '/_authed/admin/analytics': typeof AuthedAdminAnalyticsRoute
   '/_authed/admin/placement': typeof AuthedAdminPlacementRoute
+  '/_authed/admin/rubric-test': typeof AuthedAdminRubricTestRoute
   '/_authed/admin/traffic': typeof AuthedAdminTrafficRoute
   '/_authed/inventory/new': typeof AuthedInventoryNewRoute
   '/_authed/inventory/request': typeof AuthedInventoryRequestRoute
@@ -366,6 +375,7 @@ export interface FileRouteTypes {
     | '/api/traffic'
     | '/admin/analytics'
     | '/admin/placement'
+    | '/admin/rubric-test'
     | '/admin/traffic'
     | '/inventory/new'
     | '/inventory/request'
@@ -402,6 +412,7 @@ export interface FileRouteTypes {
     | '/api/traffic'
     | '/admin/analytics'
     | '/admin/placement'
+    | '/admin/rubric-test'
     | '/admin/traffic'
     | '/inventory/new'
     | '/inventory/request'
@@ -441,6 +452,7 @@ export interface FileRouteTypes {
     | '/_public/'
     | '/_authed/admin/analytics'
     | '/_authed/admin/placement'
+    | '/_authed/admin/rubric-test'
     | '/_authed/admin/traffic'
     | '/_authed/inventory/new'
     | '/_authed/inventory/request'
@@ -569,6 +581,13 @@ declare module '@tanstack/react-router' {
       path: '/placement'
       fullPath: '/admin/placement'
       preLoaderRoute: typeof AuthedAdminPlacementRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
+    '/_authed/admin/rubric-test': {
+      id: '/_authed/admin/rubric-test'
+      path: '/rubric-test'
+      fullPath: '/admin/rubric-test'
+      preLoaderRoute: typeof AuthedAdminRubricTestRouteImport
       parentRoute: typeof AuthedAdminRoute
     }
     '/_authed/admin/traffic': {
@@ -745,6 +764,7 @@ declare module '@tanstack/react-router' {
 interface AuthedAdminRouteChildren {
   AuthedAdminAnalyticsRoute: typeof AuthedAdminAnalyticsRoute
   AuthedAdminPlacementRoute: typeof AuthedAdminPlacementRoute
+  AuthedAdminRubricTestRoute: typeof AuthedAdminRubricTestRoute
   AuthedAdminTrafficRoute: typeof AuthedAdminTrafficRoute
   AuthedAdminIndexRoute: typeof AuthedAdminIndexRoute
   AuthedAdminCategoriesCategoryIdRoute: typeof AuthedAdminCategoriesCategoryIdRoute
@@ -762,6 +782,7 @@ interface AuthedAdminRouteChildren {
 const AuthedAdminRouteChildren: AuthedAdminRouteChildren = {
   AuthedAdminAnalyticsRoute: AuthedAdminAnalyticsRoute,
   AuthedAdminPlacementRoute: AuthedAdminPlacementRoute,
+  AuthedAdminRubricTestRoute: AuthedAdminRubricTestRoute,
   AuthedAdminTrafficRoute: AuthedAdminTrafficRoute,
   AuthedAdminIndexRoute: AuthedAdminIndexRoute,
   AuthedAdminCategoriesCategoryIdRoute: AuthedAdminCategoriesCategoryIdRoute,

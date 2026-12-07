@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { config as loadDotenv } from "dotenv";
 import { eq } from "drizzle-orm";
@@ -85,6 +86,109 @@ test("admin analytics dashboard, one program selected", async ({ page }) => {
   // The program dimension hides itself once one program is selected.
   await expect(page.getByText("Published team slots")).toBeVisible();
   await expect(page.getByText("Projects by program")).toHaveCount(0);
+  await checkA11y(page);
+});
+
+/**
+ * A rubric test needs Bedrock, which the browser suites never reach, so both
+ * passes answer from fixed scores: the first pass, then a review that changes
+ * one, which is the state with the most on the card.
+ */
+async function answerRubricPasses(page: Page): Promise<void> {
+  const first = {
+    model: "openai.gpt-6.2-sol",
+    effort: "medium",
+    total: 7.5,
+    scores: [
+      {
+        criterionId: "c1",
+        points: 5,
+        comment: "Names all three algorithms and the input range.",
+      },
+      {
+        criterionId: "c2",
+        points: 2.5,
+        comment: "Does not identify the hardware model.",
+      },
+      {
+        criterionId: "c3",
+        points: 0,
+        comment: "No best, average and worst case table.",
+      },
+      {
+        criterionId: "c4",
+        points: 0,
+        comment: "No separate conclusion section.",
+      },
+    ],
+  };
+  const reviewed = {
+    ...first,
+    model: "openai.gpt-6-luna",
+    total: 8,
+    scores: first.scores.map((score) =>
+      score.criterionId === "c3"
+        ? {
+            ...score,
+            points: 0.5,
+            comment: "Mentions quicksort's worst case, but gives no table.",
+          }
+        : score
+    ),
+  };
+  await page.route("**/_serverFn/**", async (route) => {
+    const body = route.request().postDataBuffer()?.toString("latin1") ?? "";
+    if (
+      route.request().method() !== "POST" ||
+      !body.includes('name="rubric"')
+    ) {
+      return route.fallback();
+    }
+    const result = body.includes('name="firstPass"') ? reviewed : first;
+    return route.fulfill({
+      body: JSON.stringify({ result }),
+      contentType: "application/json",
+    });
+  });
+}
+
+test("admin rubric test, a graded and reviewed PDF", async ({ page }) => {
+  await answerRubricPasses(page);
+  await page.goto("/admin/rubric-test");
+  await waitForHydration(page);
+  await expect(
+    page.getByRole("heading", { name: "Rubric test" })
+  ).toBeVisible();
+  await expect(
+    page.getByText("No personally identifiable information")
+  ).toBeVisible();
+  await expect(page.getByLabel("Review model")).toHaveText(
+    "GPT-6 Luna (recommended)"
+  );
+  await checkA11y(page);
+
+  await page
+    .getByLabel("Rubric CSV file")
+    .setInputFiles(
+      join(__dirname, "../../lib/__tests__/fixtures/canvas-rubric-export.csv")
+    );
+  await expect(
+    page.getByText("Lab 3 Report: 4 criteria, 20 points.")
+  ).toBeVisible();
+  await page.getByLabel("Submission PDFs").setInputFiles({
+    buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+    mimeType: "application/pdf",
+    name: "sample-a.pdf",
+  });
+  await page.getByRole("button", { name: "Grade 1 PDF" }).click();
+  const card = page.getByRole("region", { name: "sample-a.pdf" });
+  await expect(card.getByText("Changed")).toBeVisible();
+  await expect(card.getByText("8 / 20")).toBeVisible();
+  await checkA11y(page);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(card.getByText("8 / 20")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
   await checkA11y(page);
 });
 

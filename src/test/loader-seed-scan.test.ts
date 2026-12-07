@@ -162,6 +162,20 @@ const CENSUS = new Map<string, { class: SeedClass; why: string }>([
   ],
   // Class D.
   [
+    "src/routes/_authed/admin/rubric-test.tsx: useState(RECOMMENDED_GRADING)",
+    {
+      class: "D",
+      why: "a module constant, the recommended grading model and effort the picker starts on; the route has no loader",
+    },
+  ],
+  [
+    "src/routes/_authed/admin/rubric-test.tsx: useState(RECOMMENDED_REVIEW)",
+    {
+      class: "D",
+      why: "a module constant, the recommended review model and effort the picker starts on; the route has no loader",
+    },
+  ],
+  [
     "src/components/categorize-backfill-dialog.tsx: useState(EMPTY)",
     {
       class: "D",
