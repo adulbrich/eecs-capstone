@@ -193,7 +193,10 @@ function csvColumns(gradedWithSet: boolean): CsvColumn<CsvRow>[] {
 /**
  * One row per PDF and criterion, for every PDF with at least a first pass. A
  * PDF whose review failed keeps its first-pass row with Reviewed blank, so
- * the file never claims a check that did not happen.
+ * the file never claims a check that did not happen. A criterion the shown
+ * pass gave full marks has no comment, canned or own words: the prompt asks
+ * what earned them, which the page shows and the file leaves out. A criterion
+ * worth no points keeps its comment, its only result.
  */
 export function rubricTestCsv(
   rubric: CanvasRubric,
@@ -212,14 +215,18 @@ export function rubricTestCsv(
       // Picks and own words from one pass, so a row never pairs the review's
       // picks with the first pass's words.
       const shown = reviewedScore ?? firstScore;
+      const fullMarks =
+        criterion.maxPoints > 0 &&
+        shown !== undefined &&
+        shown.points >= criterion.maxPoints;
       return {
         fileName,
         criterion: criterion.name,
         pointsPossible: criterion.maxPoints,
         firstPass: firstScore?.points ?? 0,
         reviewed: reviewedScore?.points ?? null,
-        canned: shown?.canned ?? [],
-        comment: shown?.comment ?? "",
+        canned: fullMarks ? [] : (shown?.canned ?? []),
+        comment: fullMarks ? "" : (shown?.comment ?? ""),
         gradingModel: rubricTestModelLabel(first.model),
         gradingEffort: rubricTestEffortLabel(first.effort),
         reviewer: reviewed ? rubricTestModelLabel(reviewed.model) : "",

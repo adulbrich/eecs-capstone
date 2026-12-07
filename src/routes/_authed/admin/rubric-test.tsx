@@ -362,7 +362,8 @@ function RubricTestPage() {
             <p className="text-muted-foreground text-sm">
               {run.config.rubric.name}, graded by{" "}
               {rubricPassLabel(run.config.grading)}, reviewed by{" "}
-              {rubricPassLabel(run.config.review)}.
+              {rubricPassLabel(run.config.review)}. The CSV leaves out the
+              comment on a criterion that earns full marks.
             </p>
             <ExportCsvButton
               filename="rubric-test"
