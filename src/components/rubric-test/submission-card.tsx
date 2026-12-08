@@ -272,9 +272,9 @@ function ScoreTable({
 
 /**
  * A criterion's canned picks, each above where the submission shows it, then
- * the grader's own words. With a set, own
- * words are labelled, since staff have not reviewed them, and can join the
- * set; a criterion with neither says so rather than showing nothing.
+ * the grader's own words. With a set, own words are labelled, since staff
+ * have not reviewed them, and can join the set; a criterion with neither says
+ * so rather than showing nothing.
  */
 function Comments({
   add,

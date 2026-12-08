@@ -259,17 +259,22 @@ export function firstPassSource(
   set: CannedCommentSet | null = null
 ): string {
   const lines = scores.map((score) => {
-    const comments = set?.comments[score.criterionId];
-    const picks = comments
-      ? score.canned
-          .map(
-            (pick) =>
-              `\n<pick id="${cannedCommentId(score.criterionId, comments.indexOf(pick.comment))}">${escapeAngleBrackets(pick.where)}</pick>`
-          )
-          .join("")
-      : "";
+    const open = `<score criterion="${score.criterionId}" points="${score.points}">`;
     const comment = escapeAngleBrackets(score.comment);
-    return `<score criterion="${score.criterionId}" points="${score.points}">${picks}${picks && comment ? "\n" : ""}${comment}${picks ? "\n" : ""}</score>`;
+    const comments = set?.comments[score.criterionId];
+    if (!comments || score.canned.length === 0) {
+      return `${open}${comment}</score>`;
+    }
+    const picks = score.canned.map((pick) => {
+      const id = cannedCommentId(
+        score.criterionId,
+        comments.indexOf(pick.comment)
+      );
+      return `<pick id="${id}">${escapeAngleBrackets(pick.where)}</pick>`;
+    });
+    return [open, ...picks, ...(comment ? [comment] : []), "</score>"].join(
+      "\n"
+    );
   });
   return `<first_pass>\n${lines.join("\n")}\n</first_pass>`;
 }
@@ -291,7 +296,9 @@ function pointsSchema(criterion: RubricCriterion) {
  * leave as text with their places, in the set's order, a repeated pick once
  * with its first place; a criterion with no comments picks none, and one
  * graded canned-only writes no words. A blank place keeps its pick, since the
- * comment still holds, and the page shows none.
+ * comment still holds, and the page shows none. An overlong place is cut
+ * rather than refused: it is the one field a reader can do without, and
+ * refusing it would throw away the paid answer.
  */
 function scoreSchema(criterion: RubricCriterion, set: CannedCommentSet | null) {
   const points = pointsSchema(criterion);
@@ -309,11 +316,16 @@ function scoreSchema(criterion: RubricCriterion, set: CannedCommentSet | null) {
     .array(
       z.object({
         id: z.enum(ids as [string, ...string[]]),
-        // One line, so the CSV keeps a pick a line.
+        // One line, so the CSV keeps a pick a line, cut by code point so an
+        // emoji is never split.
         where: z
           .string()
-          .max(MAX_PICK_WHERE_LENGTH)
-          .transform(normalizeCannedComment),
+          .transform((text) =>
+            Array.from(normalizeCannedComment(text))
+              .slice(0, MAX_PICK_WHERE_LENGTH)
+              .join("")
+              .trim()
+          ),
       })
     )
     .transform((picked) =>

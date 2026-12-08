@@ -5,6 +5,7 @@ import type { CannedCommentSet } from "#/lib/canned-comments";
 import {
   GENERATED_CANNED_COMMENTS,
   MAX_CANNED_COMMENT_LENGTH,
+  normalizeCannedComment,
 } from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { MAX_CRITERION_RATINGS } from "#/lib/canvas-rubric";
@@ -13,9 +14,11 @@ import {
   MAX_SCORE_COMMENT_LENGTH,
 } from "#/lib/rubric-test";
 import {
+  isWellFormed,
   strayBrackets,
   tagBreakingText,
   tagsIn,
+  trickyTextAcross,
 } from "#/test/shared/arbitraries";
 import {
   CANNED_INSTRUCTIONS,
@@ -575,20 +578,45 @@ describe("with canned comments", () => {
       { canned: [{ id: "c2-1", where: "p. 1" }], comment: "", points: 5 },
     ],
     ["a bare id", { canned: ["c1-1"], comment: "", points: 5 }],
-    [
-      "an overlong place",
-      {
-        canned: [{ id: "c1-1", where: "x".repeat(MAX_PICK_WHERE_LENGTH + 1) }],
-        comment: "",
-        points: 5,
-      },
-    ],
     ["no picks at all", { comment: "", points: 5 }],
   ])("refuses %s", (_, c1) => {
     expect(() =>
       parseScores(toolResponse({ ...GOOD, c1 }), RUBRIC, SET)
     ).toThrow("Couldn't grade this submission");
   });
+
+  const placeAtCap = fc.oneof(
+    trickyTextAcross(MAX_PICK_WHERE_LENGTH),
+    fc.constantFrom(
+      "x".repeat(MAX_PICK_WHERE_LENGTH + 1),
+      `${"x".repeat(MAX_PICK_WHERE_LENGTH - 1)}\u{1F600}`,
+      `${"x".repeat(MAX_PICK_WHERE_LENGTH - 1)} \u{1F600}`,
+      "\u{1F600}".repeat(MAX_PICK_WHERE_LENGTH + 1)
+    )
+  );
+
+  test.prop([placeAtCap])(
+    "cuts a place to one well-formed line within the cap, never refusing it",
+    (where) => {
+      const [pick] =
+        parseScores(
+          toolResponse({
+            ...GOOD,
+            c1: { canned: [{ id: "c1-1", where }], comment: "", points: 2.5 },
+          }),
+          RUBRIC,
+          SET
+        )[0]?.canned ?? [];
+      const place = pick?.where ?? "";
+      expect(Array.from(place).length).toBeLessThanOrEqual(
+        MAX_PICK_WHERE_LENGTH
+      );
+      expect(normalizeCannedComment(place)).toBe(place);
+      if (isWellFormed(where)) {
+        expect(isWellFormed(place)).toBe(true);
+      }
+    }
+  );
 
   it("gives the review the first pass's picks as ids with their places", () => {
     const source = firstPassSource(
@@ -609,21 +637,32 @@ describe("with canned comments", () => {
     expect(source).toContain('<score criterion="c2" points="5">Fine.</score>');
   });
 
-  test.prop([tagBreakingText(["</pick>", "</score>", "</first_pass>"])])(
-    "escapes a pick's place, which is model text about the PDF",
-    (where) => {
+  test.prop([
+    tagBreakingText(["</pick>", "</score>", "</first_pass>"]),
+    tagBreakingText(["</score>"]),
+  ])(
+    "writes only its own tags, whatever a place and the comment hold",
+    (where, comment) => {
       const source = firstPassSource(
         [
           {
             criterionId: "c1",
             points: 2.5,
             canned: [{ comment: "No repetitions.", where }],
-            comment: "",
+            comment,
           },
         ],
         SET
       );
       expect(strayBrackets(source)).toBe(0);
+      expect(tagsIn(source)).toEqual([
+        "<first_pass>",
+        '<score criterion="c1" points="2.5">',
+        '<pick id="c1-2">',
+        "</pick>",
+        "</score>",
+        "</first_pass>",
+      ]);
     }
   );
 

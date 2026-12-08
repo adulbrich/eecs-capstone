@@ -115,14 +115,18 @@ export const MAX_SCORE_COMMENT_LENGTH = 2000;
 
 /**
  * Where a pick's miss shows: the prompt asks for about 25 words. The parser
- * refuses more than this, and the review takes no more back from the browser.
+ * cuts it to this many code points, and the review takes no more back from the
+ * browser.
  */
 export const MAX_PICK_WHERE_LENGTH = 500;
 
 /** A canned comment one pass picked, and where the submission shows the miss. */
 export interface CannedPick {
   comment: string;
-  /** Blank when the grader named no place, which the prompt forbids. */
+  /**
+   * Blank when the grader named no place: the prompt asks for one, but strict
+   * mode takes no `minLength`, so nothing refuses a blank.
+   */
   where: string;
 }
 
@@ -171,7 +175,7 @@ interface CsvRow {
 }
 
 /** "No repetitions. (Table 2, every row)", or the comment alone. */
-export function pickText(pick: CannedPick): string {
+function pickText(pick: CannedPick): string {
   return pick.where ? `${pick.comment} (${pick.where})` : pick.comment;
 }
 
