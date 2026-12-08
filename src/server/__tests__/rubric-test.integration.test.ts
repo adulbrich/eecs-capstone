@@ -5,6 +5,7 @@ import { db } from "#/db";
 import { aiReviewUsage, user } from "#/db/schema";
 import type { MantleResponse } from "#/lib/_internal/bedrock-mantle";
 import { auth } from "#/lib/auth";
+import type { CannedPick } from "#/lib/rubric-test";
 import type { UserRole } from "#/lib/vocabularies";
 import {
   generateCannedCommentsAs,
@@ -141,7 +142,7 @@ describe("reviewRubricGradeAs", () => {
   const firstPass = Object.entries(SCORES).map(([criterionId, score]) => ({
     criterionId,
     ...score,
-    canned: [] as string[],
+    canned: [] as CannedPick[],
   }));
 
   it("reviews on the model and effort sent, and meters the second pass too", async () => {
@@ -196,7 +197,11 @@ describe("canned comments", () => {
           name: SCORE_TOOL_NAME,
           arguments: JSON.stringify({
             ...SCORES,
-            c2: { canned: ["c2-2"], comment: "", points: 2.5 },
+            c2: {
+              canned: [{ id: "c2-2", where: "Table 2" }],
+              comment: "",
+              points: 2.5,
+            },
           }),
         },
       ],
@@ -214,7 +219,7 @@ describe("canned comments", () => {
     );
     expect(result.scores[1]).toMatchObject({
       criterionId: "c2",
-      canned: ["No repetitions."],
+      canned: [{ comment: "No repetitions.", where: "Table 2" }],
       comment: "",
     });
     const body = picking.mock.calls[0]?.[0] as unknown as {
@@ -278,7 +283,10 @@ describe("canned comments", () => {
     const firstPass = Object.entries(SCORES).map(([criterionId, score]) => ({
       criterionId,
       ...score,
-      canned: criterionId === "c2" ? ["Not in the set."] : [],
+      canned:
+        criterionId === "c2"
+          ? [{ comment: "Not in the set.", where: "Table 2" }]
+          : [],
     }));
     invoke.mockClear();
     await expect(

@@ -111,7 +111,7 @@ describe("rubricTestCsv", () => {
     ]);
   });
 
-  it("labels the grader's own words apart from canned picks, from one pass", () => {
+  it("labels the grader's own words apart from canned picks and their places, from one pass", () => {
     const csv = rubricTestCsv(
       RUBRIC,
       [
@@ -123,7 +123,7 @@ describe("rubricTestCsv", () => {
               ...FIRST,
               scores: FIRST.scores.map((score) => ({
                 ...score,
-                canned: ["First pick."],
+                canned: [{ comment: "First pick.", where: "p. 1" }],
               })),
             },
             reviewed: {
@@ -131,7 +131,12 @@ describe("rubricTestCsv", () => {
               scores: REVIEWED.scores.map((score, i) => ({
                 ...score,
                 canned:
-                  i === 0 ? ["Stray pick."] : ["No hardware.", "No repeats."],
+                  i === 0
+                    ? [{ comment: "Stray pick.", where: "p. 1" }]
+                    : [
+                        { comment: "No hardware.", where: "Setup, para. 2" },
+                        { comment: "No repeats.", where: "" },
+                      ],
               })),
             },
           },
@@ -142,7 +147,7 @@ describe("rubricTestCsv", () => {
     expect(csv.split("\r\n")).toEqual([
       "File,Criterion,Points possible,First pass,Reviewed,Changed,Canned comments,Own words,Grading model,Grading effort,Reviewer,Review effort",
       "a.pdf,Method,5,5,5,,,,GPT-6.2 Sol,Medium,GPT-6 Luna,High",
-      'a.pdf,Table,5,0,1,yes,"No hardware.\nNo repeats.","Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
+      'a.pdf,Table,5,0,1,yes,"No hardware. (Setup, para. 2)\nNo repeats.","Reviewed c2, with a comma.",GPT-6.2 Sol,Medium,GPT-6 Luna,High',
     ]);
   });
 

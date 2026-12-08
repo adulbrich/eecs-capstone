@@ -271,7 +271,8 @@ function ScoreTable({
 }
 
 /**
- * A criterion's canned picks, then the grader's own words. With a set, own
+ * A criterion's canned picks, each above where the submission shows it, then
+ * the grader's own words. With a set, own
  * words are labelled, since staff have not reviewed them, and can join the
  * set; a criterion with neither says so rather than showing nothing.
  */
@@ -293,9 +294,18 @@ function Comments({
   return (
     <>
       {score.canned.length > 0 && (
-        <ul className="space-y-0.5">
-          {score.canned.map((comment) => (
-            <li key={comment}>{comment}</li>
+        <ul className="space-y-1">
+          {score.canned.map((pick) => (
+            <li key={pick.comment}>
+              {pick.comment}
+              {/* Smaller as well as muted: below md the whole comment is
+                  muted already. */}
+              {pick.where && (
+                <span className="text-muted-foreground block text-xs">
+                  {pick.where}
+                </span>
+              )}
+            </li>
           ))}
         </ul>
       )}
