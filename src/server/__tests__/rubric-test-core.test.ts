@@ -492,7 +492,7 @@ describe("with canned comments", () => {
     expect(mixed).toContain('Write "comment" only for a miss');
     expect(only).not.toContain('Write "comment" only for a miss');
     expect(reviewInstructions(SET)).toContain(
-      "drop one that holds only on a literal reading"
+      "Keep a pick only when that place shows a miss a fair instructor would take points for, drop one that holds only on a literal reading"
     );
     expect(gradeInstructions(SET)).not.toContain("Keep a pick");
   });
