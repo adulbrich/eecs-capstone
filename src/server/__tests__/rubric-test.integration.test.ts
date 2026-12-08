@@ -6,6 +6,7 @@ import { aiReviewUsage, user } from "#/db/schema";
 import type { MantleResponse } from "#/lib/_internal/bedrock-mantle";
 import { auth } from "#/lib/auth";
 import type { CannedPick } from "#/lib/rubric-test";
+import { MAX_PICK_WHERE_LENGTH } from "#/lib/rubric-test";
 import type { UserRole } from "#/lib/vocabularies";
 import {
   generateCannedCommentsAs,
@@ -299,6 +300,35 @@ describe("canned comments", () => {
         invoke
       )
     ).rejects.toThrow("do not match the canned comments");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("refuses a first-pass place longer than a pass may return", async () => {
+    const staff = await makeUser("rubric-long-where@x.test", "instructor");
+    const firstPass = Object.entries(SCORES).map(([criterionId, score]) => ({
+      criterionId,
+      ...score,
+      canned:
+        criterionId === "c2"
+          ? [
+              {
+                comment: "No repetitions.",
+                where: "x".repeat(MAX_PICK_WHERE_LENGTH + 1),
+              },
+            ]
+          : [],
+    }));
+    invoke.mockClear();
+    await expect(
+      reviewRubricGradeAs(
+        staff,
+        gradeForm({
+          cannedComments: JSON.stringify(set),
+          firstPass: JSON.stringify(firstPass),
+        }),
+        invoke
+      )
+    ).rejects.toThrow("Missing first-pass scores");
     expect(invoke).not.toHaveBeenCalled();
   });
 

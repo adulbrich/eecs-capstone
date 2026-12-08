@@ -466,7 +466,9 @@ describe("with canned comments", () => {
     const mixed = gradeInstructions(SET);
     const only = gradeInstructions(CANNED_ONLY);
     for (const instructions of [mixed, only]) {
-      expect(instructions).toContain('with its "where"');
+      expect(instructions).toContain(
+        "a miss you cannot point to does not count"
+      );
       expect(instructions).toContain(
         "Respond only by calling the record_rubric_scores tool"
       );
@@ -474,7 +476,7 @@ describe("with canned comments", () => {
     expect(mixed).toContain('Write "comment" only for a miss');
     expect(only).not.toContain('Write "comment" only for a miss');
     expect(reviewInstructions(SET)).toContain(
-      "Keep a pick only when the place it names shows the miss"
+      "Keep a pick only when that place bears it out"
     );
     expect(gradeInstructions(SET)).not.toContain("Keep a pick");
   });
@@ -531,7 +533,7 @@ describe("with canned comments", () => {
         ...GOOD,
         c1: {
           canned: [
-            { id: "c1-2", where: " Table 2, run 3 " },
+            { id: "c1-2", where: " Table 2,\n run 3 " },
             { id: "c1-1", where: "" },
             { id: "c1-2", where: "Table 3" },
           ],
