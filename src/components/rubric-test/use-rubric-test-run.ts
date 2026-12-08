@@ -29,6 +29,12 @@ export interface RunItem {
   status: SubmissionStatus;
 }
 
+interface Job {
+  /** The first pass to review, when grading already succeeded. */
+  first?: RubricPassResult | undefined;
+  item: RunItem;
+}
+
 export interface Run {
   config: RunConfig;
   items: RunItem[];
@@ -40,6 +46,27 @@ export interface Run {
  * twenty takes about seven rounds rather than twenty.
  */
 const CONCURRENCY = 3;
+
+export const EDGE_TIMEOUT =
+  "The server did not answer within 30 seconds. Retry, or grade again at a lower effort.";
+export const EDGE_FAILURE =
+  "The server failed before it answered. Retry in a moment.";
+
+const GATEWAY_TIMEOUT = /\b504\b/u;
+
+/**
+ * An error page from CloudFront or the load balancer, which the server
+ * function client throws as the message, so the card would show raw markup.
+ * A 504 is CloudFront's 30 s cut; a 502 or 503 is a task going away, which
+ * a lower effort does not help.
+ */
+function passError(error: unknown): string {
+  const message = errorMessage(error, "Couldn't grade this submission.");
+  if (!message.trimStart().startsWith("<")) {
+    return message;
+  }
+  return GATEWAY_TIMEOUT.test(message) ? EDGE_TIMEOUT : EDGE_FAILURE;
+}
 
 function formFor(
   config: RunConfig,
@@ -109,7 +136,7 @@ export function useRubricTestRun() {
       } catch (error) {
         update(item.id, {
           phase: "failed",
-          error: errorMessage(error, "Couldn't grade this submission."),
+          error: passError(error),
           first,
         });
       }
@@ -117,26 +144,22 @@ export function useRubricTestRun() {
     [update]
   );
 
-  const start = useCallback(
-    async (config: RunConfig, files: File[]) => {
-      if (runningRef.current) {
-        return;
-      }
+  /**
+   * Works through `jobs` three at a time. A job with a first pass runs the
+   * review alone. Every entry point goes through here, so a retry of twenty
+   * failures holds to the same concurrency as the run that failed them.
+   */
+  const drain = useCallback(
+    async (config: RunConfig, jobs: Job[]) => {
       runningRef.current = true;
-      const items = files.map((file) => ({
-        file,
-        id: crypto.randomUUID(),
-        status: { phase: "queued" } as const,
-      }));
-      setRun({ config, items });
-      const queue = [...items];
+      const queue = [...jobs];
       const worker = async () => {
         for (
-          let item = queue.shift();
-          item && mountedRef.current;
-          item = queue.shift()
+          let job = queue.shift();
+          job && mountedRef.current;
+          job = queue.shift()
         ) {
-          await process(config, item);
+          await process(config, job.item, job.first);
         }
       };
       try {
@@ -148,15 +171,59 @@ export function useRubricTestRun() {
     [process]
   );
 
-  /** A failed PDF again: the review alone when its first pass came back. */
-  const retry = useCallback(
-    (item: RunItem) => {
-      if (!run || item.status.phase !== "failed") {
+  const start = useCallback(
+    async (config: RunConfig, files: File[]) => {
+      if (runningRef.current) {
         return;
       }
-      process(run.config, item, item.status.first);
+      const items = files.map((file) => ({
+        file,
+        id: crypto.randomUUID(),
+        status: { phase: "queued" } as const,
+      }));
+      setRun({ config, items });
+      await drain(
+        config,
+        items.map((item) => ({ item }))
+      );
     },
-    [process, run]
+    [drain]
+  );
+
+  /**
+   * Failed PDFs again, each from where it stopped: the review alone when its
+   * first pass came back. They show as queued, first pass included, until a
+   * worker reaches them.
+   */
+  const retryItems = useCallback(
+    async (items: RunItem[]) => {
+      if (!run || runningRef.current) {
+        return;
+      }
+      const jobs = items.flatMap((item) =>
+        item.status.phase === "failed"
+          ? [{ item, first: item.status.first }]
+          : []
+      );
+      if (jobs.length === 0) {
+        return;
+      }
+      for (const { item, first } of jobs) {
+        update(item.id, { phase: "queued", first });
+      }
+      await drain(run.config, jobs);
+    },
+    [drain, run, update]
+  );
+
+  const retry = useCallback(
+    (item: RunItem) => retryItems([item]),
+    [retryItems]
+  );
+
+  const retryFailed = useCallback(
+    () => retryItems(run?.items ?? []),
+    [retryItems, run]
   );
 
   const running =
@@ -164,5 +231,8 @@ export function useRubricTestRun() {
       ["queued", "grading", "reviewing"].includes(item.status.phase)
     ) ?? false;
 
-  return { retry, run, running, start };
+  const failedCount =
+    run?.items.filter((item) => item.status.phase === "failed").length ?? 0;
+
+  return { failedCount, retry, retryFailed, run, running, start };
 }

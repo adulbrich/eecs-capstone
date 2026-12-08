@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
+import { fc, test } from "@fast-check/vitest";
+import Papa from "papaparse";
 import { describe, expect, it } from "vitest";
 import {
+  CANVAS_RUBRIC_TEMPLATE,
   MAX_CRITERION_RATINGS,
   MAX_RUBRIC_CRITERIA,
   parseCanvasRubricCsv,
@@ -21,6 +24,24 @@ const HEADER =
   "Rubric Name,Criteria Name,Criteria Description,Criteria Enable Range,Rating Name,Rating Description,Rating Points,Rating Name,Rating Description,Rating Points";
 
 describe("parseCanvasRubricCsv", () => {
+  it("reads the template the rubric test page offers", () => {
+    const [rubric, ...rest] = parseCanvasRubricCsv(CANVAS_RUBRIC_TEMPLATE);
+    expect(rest).toEqual([]);
+    expect(rubric?.name).toBe("Project Report");
+    expect(
+      rubric?.criteria.map((criterion) => [
+        criterion.name,
+        criterion.useRange,
+        criterion.ratings.length,
+      ])
+    ).toEqual([
+      ["Problem statement", false, 3],
+      ["Evaluation", true, 3],
+      ["Writing", false, 2],
+    ]);
+    expect(rubric?.pointsPossible).toBe(20);
+  });
+
   it("reads every rubric in a Canvas export, in file order", () => {
     const rubrics = parseCanvasRubricCsv(EXPORT);
     expect(rubrics.map((rubric) => rubric.name)).toEqual([
@@ -185,4 +206,35 @@ describe("parseCanvasRubricCsv", () => {
       `has ${count} ratings`
     );
   });
+});
+
+describe("the rubric template", () => {
+  const template = parseCanvasRubricCsv(CANVAS_RUBRIC_TEMPLATE);
+  const cells = Papa.parse<string[]>(CANVAS_RUBRIC_TEMPLATE, {
+    delimiter: ",",
+  }).data;
+
+  it("is worth its top rating on every criterion", () => {
+    for (const criterion of template[0]?.criteria ?? []) {
+      expect(criterion.maxPoints).toBe(
+        Math.max(...criterion.ratings.map((rating) => rating.points))
+      );
+    }
+  });
+
+  test.prop([
+    fc.boolean(),
+    fc.constantFrom("\r\n", "\n"),
+    fc.boolean(),
+    fc.nat({ max: 3 }),
+  ])(
+    "reads the same after a spreadsheet writes it back",
+    (quotes, newline, bom, blankLines) => {
+      const text =
+        (bom ? "\u{FEFF}" : "") +
+        Papa.unparse(cells, { quotes, newline }) +
+        newline.repeat(blankLines);
+      expect(parseCanvasRubricCsv(text)).toEqual(template);
+    }
+  );
 });

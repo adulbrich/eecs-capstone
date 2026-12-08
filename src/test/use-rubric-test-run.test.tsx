@@ -10,7 +10,11 @@ vi.mock("#/server/rubric-test", () => ({
 }));
 
 import type { RunConfig } from "#/components/rubric-test/use-rubric-test-run";
-import { useRubricTestRun } from "#/components/rubric-test/use-rubric-test-run";
+import {
+  EDGE_FAILURE,
+  EDGE_TIMEOUT,
+  useRubricTestRun,
+} from "#/components/rubric-test/use-rubric-test-run";
 import type { RubricPassResult } from "#/lib/rubric-test";
 
 afterEach(() => {
@@ -21,7 +25,7 @@ afterEach(() => {
 
 const CONFIG: RunConfig = {
   canned: null,
-  grading: { model: "openai.gpt-6.2-sol", effort: "high" },
+  grading: { model: "openai.gpt-6.2-sol", effort: "medium" },
   review: { model: "openai.gpt-6.1-terra", effort: "low" },
   rubricCsv: "csv text",
   rubric: {
@@ -42,7 +46,7 @@ const CONFIG: RunConfig = {
 
 const FIRST: RubricPassResult = {
   model: "openai.gpt-6.2-sol",
-  effort: "high",
+  effort: "medium",
   total: 5,
   scores: [{ criterionId: "c1", points: 5, canned: [], comment: "Fine." }],
 };
@@ -71,7 +75,7 @@ describe("useRubricTestRun", () => {
     expect(gradeForm.get("rubric")).toBe("csv text");
     expect(gradeForm.get("rubricName")).toBe("Lab 3");
     expect(gradeForm.get("model")).toBe("openai.gpt-6.2-sol");
-    expect(gradeForm.get("effort")).toBe("high");
+    expect(gradeForm.get("effort")).toBe("medium");
     const reviewForm = review.mock.calls[0]?.[0] as FormData;
     expect(reviewForm.get("model")).toBe("openai.gpt-6.1-terra");
     expect(reviewForm.get("effort")).toBe("low");
@@ -154,5 +158,102 @@ describe("useRubricTestRun", () => {
     expect(
       result.current.run?.items.every((item) => item.status.phase === "done")
     ).toBe(true);
+  });
+
+  it("retries every failed PDF from where it stopped, three at a time", async () => {
+    const names = ["a", "b", "c", "d", "e"];
+    // a and b fail grading, c to e fail review; then everything succeeds.
+    grade.mockImplementation((form: FormData) => {
+      const name = (form.get("submission") as File).name;
+      return ["a.pdf", "b.pdf"].includes(name)
+        ? Promise.reject(new Error("Couldn't grade this submission."))
+        : Promise.resolve(FIRST);
+    });
+    review.mockRejectedValue(new Error("Couldn't grade this submission."));
+    const { result } = renderHook(() => useRubricTestRun());
+    await act(() =>
+      result.current.start(
+        CONFIG,
+        names.map((name) => pdf(`${name}.pdf`))
+      )
+    );
+    expect(result.current.failedCount).toBe(5);
+    expect(grade).toHaveBeenCalledTimes(5);
+
+    let inFlight = 0;
+    let peak = 0;
+    const slow = async <T,>(value: T) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      return value;
+    };
+    grade.mockImplementation(() => slow(FIRST));
+    review.mockImplementation(() => slow(REVIEWED));
+    await act(() => result.current.retryFailed());
+
+    expect(result.current.failedCount).toBe(0);
+    expect(
+      result.current.run?.items.every((item) => item.status.phase === "done")
+    ).toBe(true);
+    // Only a and b are graded again; c to e go straight to review.
+    expect(grade).toHaveBeenCalledTimes(7);
+    expect(review).toHaveBeenCalledTimes(8);
+    expect(peak).toBe(3);
+  });
+
+  it.each([
+    [
+      "CloudFront's 30 s cut",
+      "<html><h1>504 Gateway Timeout ERROR</h1></html>",
+      EDGE_TIMEOUT,
+    ],
+    [
+      "a load balancer 502",
+      "<html><title>502 Bad Gateway</title></html>",
+      EDGE_FAILURE,
+    ],
+  ])("reports %s as a plain sentence", async (_, body, error) => {
+    grade.mockRejectedValue(new Error(body));
+    const { result } = renderHook(() => useRubricTestRun());
+    await act(() => result.current.start(CONFIG, [pdf("a.pdf")]));
+    expect(result.current.run?.items[0]?.status).toEqual({
+      phase: "failed",
+      error,
+      first: undefined,
+    });
+  });
+
+  it("keeps a retried review's first pass on show while it waits", async () => {
+    grade.mockResolvedValue(FIRST);
+    review.mockRejectedValue(new Error("Couldn't grade this submission."));
+    const { result } = renderHook(() => useRubricTestRun());
+    await act(() =>
+      result.current.start(
+        CONFIG,
+        ["a", "b", "c", "d"].map((name) => pdf(`${name}.pdf`))
+      )
+    );
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    review.mockImplementation(async () => {
+      await gate;
+      return REVIEWED;
+    });
+    let finished: Promise<void> = Promise.resolve();
+    act(() => {
+      finished = result.current.retryFailed();
+    });
+    await waitFor(() => expect(review).toHaveBeenCalledTimes(7));
+    expect(result.current.run?.items[3]?.status).toEqual({
+      phase: "queued",
+      first: FIRST,
+    });
+    release?.();
+    await act(() => finished);
+    expect(result.current.failedCount).toBe(0);
   });
 });

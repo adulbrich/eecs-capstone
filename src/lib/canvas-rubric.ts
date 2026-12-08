@@ -155,6 +155,18 @@ function parseRatings(
 }
 
 /**
+ * What the page offers to download when staff have no Canvas export to hand:
+ * Canvas's own header with three rating slots, one ranged criterion and one
+ * that stops after two ratings, so each way a row can end is shown once.
+ */
+export const CANVAS_RUBRIC_TEMPLATE = [
+  "Rubric Name,Criteria Name,Criteria Description,Criteria Enable Range,Rating Name,Rating Description,Rating Points,Rating Name,Rating Description,Rating Points,Rating Name,Rating Description,Rating Points",
+  "Project Report,Problem statement,States the problem and who has it.,false,Full Marks,Names the problem and its users.,5,Partial,Names the problem but not its users.,3,No Marks,,0",
+  "Project Report,Evaluation,Measures the result against the stated goal.,true,Full Marks,Measured against the goal with numbers.,10,Partial,Measured without numbers.,5,No Marks,,0",
+  "Project Report,Writing,Clear and organized.,false,Full Marks,,5,No Marks,,0",
+].join("\n");
+
+/**
  * Every rubric in the file, in file order. Throws with a message for the
  * person who uploaded it: a file that half-reads would grade against a rubric
  * nobody wrote.

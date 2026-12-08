@@ -120,6 +120,11 @@ describe("gradeRubricSubmissionAs", () => {
       { effort: "none" },
       'GPT-6.2 Sol cannot run at effort "none".',
     ],
+    [
+      "an effort past the request limit",
+      { effort: "high" },
+      'GPT-6.2 Sol cannot run at effort "high".',
+    ],
     ["a rubric not in the file", { rubricName: "Nope" }, "not in the file"],
     [
       "a file that is not a PDF",

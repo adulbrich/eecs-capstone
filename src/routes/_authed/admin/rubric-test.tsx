@@ -1,5 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { FileText, TriangleAlert, Upload, X } from "lucide-react";
+import {
+  Download,
+  FileText,
+  RotateCw,
+  Trash2,
+  TriangleAlert,
+  Upload,
+  X,
+} from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { ExportCsvButton } from "#/components/export-csv-button";
 import { useFilePicker } from "#/components/placement/file-picker-button";
@@ -31,9 +39,13 @@ import {
 import { requireStaff } from "#/lib/access-denied";
 import { cannedCommentsToSend } from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
-import { parseCanvasRubricCsv } from "#/lib/canvas-rubric";
+import {
+  CANVAS_RUBRIC_TEMPLATE,
+  parseCanvasRubricCsv,
+} from "#/lib/canvas-rubric";
 import { errorMessage } from "#/lib/error-message";
 import { pageTitle } from "#/lib/page-title";
+import { downloadText } from "#/lib/placement/download";
 import type { RubricPassChoice } from "#/lib/rubric-test";
 import {
   MAX_RUBRIC_FILE_BYTES,
@@ -76,7 +88,8 @@ function RubricTestPage() {
   const [fileNotice, setFileNotice] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const canned = useCannedDrafts(rubricName);
-  const { retry, run, running, start } = useRubricTestRun();
+  const { failedCount, retry, retryFailed, run, running, start } =
+    useRubricTestRun();
   const pdfInput = useRef<HTMLInputElement>(null);
   const rubricSelectId = useId();
 
@@ -201,6 +214,21 @@ function RubricTestPage() {
             />
             {rubricPicker.input}
           </div>
+          <Button
+            onClick={() =>
+              downloadText(
+                "rubric-template.csv",
+                CANVAS_RUBRIC_TEMPLATE,
+                "text/csv"
+              )
+            }
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            <Download aria-hidden="true" />
+            Download template
+          </Button>
           {rubricFile && rubricFile.rubrics.length > 1 && (
             <div className="min-w-56">
               <Label className="mb-1.5" htmlFor={rubricSelectId}>
@@ -221,6 +249,11 @@ function RubricTestPage() {
             </div>
           )}
         </div>
+        <p className="text-muted-foreground -mt-2 max-w-prose text-xs">
+          Export the rubric from the course's Rubrics page in Canvas with
+          Download CSV, or fill in the template: one row per criterion, with a
+          name, description and points for each rating.
+        </p>
         <FieldError message={rubricError ?? rubricPicker.error} />
         {rubric && (
           <p className="text-muted-foreground text-sm">
@@ -245,8 +278,9 @@ function RubricTestPage() {
           />
         </div>
         <p className="text-muted-foreground -mt-2 text-xs">
-          Higher effort reads more closely, takes longer and costs more, and
-          each pass must finish within 60 seconds.
+          Higher effort reads more closely, takes longer and costs more. Each
+          pass must finish within 30 seconds, so no effort above medium is
+          offered: high ran past that on staff's sample PDFs.
         </p>
 
         {rubricFile && rubric && (
@@ -286,15 +320,31 @@ function RubricTestPage() {
               email addresses, grades or other details that identify a student.
             </p>
           </div>
-          <Button
-            onClick={() => pdfInput.current?.click()}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            <Upload aria-hidden="true" />
-            Add PDFs
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => pdfInput.current?.click()}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              <Upload aria-hidden="true" />
+              Add PDFs
+            </Button>
+            {files.length > 0 && (
+              <Button
+                onClick={() => {
+                  setFiles([]);
+                  setFileNotice(null);
+                }}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                <Trash2 aria-hidden="true" />
+                Remove all PDFs
+              </Button>
+            )}
+          </div>
           <input
             accept="application/pdf,.pdf"
             aria-label="Submission PDFs"
@@ -348,6 +398,12 @@ function RubricTestPage() {
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           <FieldError message={startError} />
+          {failedCount > 0 && !running && (
+            <Button onClick={retryFailed} type="button" variant="outline">
+              <RotateCw aria-hidden="true" />
+              Retry {failedCount} failed
+            </Button>
+          )}
           <Button disabled={running} onClick={grade} type="button">
             {running
               ? "Grading..."
