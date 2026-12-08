@@ -10,7 +10,10 @@ vi.mock("#/server/rubric-test", () => ({
 }));
 
 import type { RunConfig } from "#/components/rubric-test/use-rubric-test-run";
-import { useRubricTestRun } from "#/components/rubric-test/use-rubric-test-run";
+import {
+  EDGE_FAILURE,
+  useRubricTestRun,
+} from "#/components/rubric-test/use-rubric-test-run";
 import type { RubricPassResult } from "#/lib/rubric-test";
 
 afterEach(() => {
@@ -197,5 +200,18 @@ describe("useRubricTestRun", () => {
     expect(grade).toHaveBeenCalledTimes(7);
     expect(review).toHaveBeenCalledTimes(8);
     expect(peak).toBe(3);
+  });
+
+  it("reports the edge's HTML error page as a plain sentence", async () => {
+    grade.mockRejectedValue(
+      new Error("<html><body><h1>504 Gateway Timeout ERROR</h1></body></html>")
+    );
+    const { result } = renderHook(() => useRubricTestRun());
+    await act(() => result.current.start(CONFIG, [pdf("a.pdf")]));
+    expect(result.current.run?.items[0]?.status).toEqual({
+      phase: "failed",
+      error: EDGE_FAILURE,
+      first: undefined,
+    });
   });
 });

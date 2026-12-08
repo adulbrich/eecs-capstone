@@ -47,6 +47,19 @@ export interface Run {
  */
 const CONCURRENCY = 3;
 
+export const EDGE_FAILURE =
+  "The server did not answer within 30 seconds. Retry, or choose a lower effort.";
+
+/**
+ * CloudFront answers a request it cut at 30 s with its own HTML error page,
+ * which the server function client throws as the message, so the card would
+ * show raw markup. Any HTML body reads as that cut.
+ */
+function passError(error: unknown): string {
+  const message = errorMessage(error, "Couldn't grade this submission.");
+  return message.trimStart().startsWith("<") ? EDGE_FAILURE : message;
+}
+
 function formFor(
   config: RunConfig,
   choice: RubricPassChoice,
@@ -115,7 +128,7 @@ export function useRubricTestRun() {
       } catch (error) {
         update(item.id, {
           phase: "failed",
-          error: errorMessage(error, "Couldn't grade this submission."),
+          error: passError(error),
           first,
         });
       }
