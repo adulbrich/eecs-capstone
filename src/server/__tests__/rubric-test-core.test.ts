@@ -465,12 +465,25 @@ describe("with canned comments", () => {
     expect(firstPassSource([], null)).toBe(firstPassSource([]));
   });
 
+  it("holds both passes to a fair instructor's reading, set or not", () => {
+    for (const instructions of [
+      GRADE_INSTRUCTIONS,
+      REVIEW_INSTRUCTIONS,
+      gradeInstructions(SET),
+      reviewInstructions(CANNED_ONLY),
+    ]) {
+      expect(instructions).toContain(
+        "a shortfall counts only when a fair instructor would take points for it"
+      );
+    }
+  });
+
   it("adds the pick rule after the scoring rules, own words by mode", () => {
     const mixed = gradeInstructions(SET);
     const only = gradeInstructions(CANNED_ONLY);
     for (const instructions of [mixed, only]) {
       expect(instructions).toContain(
-        "a miss you cannot point to does not count"
+        "a miss you cannot point to, or one a fair instructor would let pass, does not count"
       );
       expect(instructions).toContain(
         "Respond only by calling the record_rubric_scores tool"
@@ -479,7 +492,7 @@ describe("with canned comments", () => {
     expect(mixed).toContain('Write "comment" only for a miss');
     expect(only).not.toContain('Write "comment" only for a miss');
     expect(reviewInstructions(SET)).toContain(
-      "Keep a pick only when that place bears it out"
+      "Keep a pick only when that place shows a miss a fair instructor would take points for, drop one that holds only on a literal reading"
     );
     expect(gradeInstructions(SET)).not.toContain("Keep a pick");
   });
