@@ -1,3 +1,4 @@
+import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 import { MANTLE_REASONING_EFFORTS } from "#/lib/_internal/bedrock-mantle";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
@@ -6,11 +7,13 @@ import {
   RECOMMENDED_GRADING,
   RECOMMENDED_REVIEW,
   RUBRIC_TEST_EFFORT_IDS,
+  RUBRIC_TEST_MODEL_IDS,
   RUBRIC_TEST_MODELS,
   rubricPassLabel,
   rubricTestCsv,
   rubricTestEfforts,
 } from "#/lib/rubric-test";
+import { trickyText } from "#/test/shared/arbitraries";
 
 describe("rubric test choices", () => {
   it("labels exactly the efforts Mantle takes", () => {
@@ -274,5 +277,30 @@ describe("rubricTestCsv", () => {
       },
     ]);
     expect(csv.split("\r\n").slice(1)).toEqual([row]);
+  });
+});
+
+describe("rubricTestEfforts", () => {
+  it("lists each model's efforts in RUBRIC_TEST_EFFORTS order, once each", () => {
+    for (const model of RUBRIC_TEST_MODELS) {
+      const order = rubricTestEfforts(model.id).map((effort) =>
+        RUBRIC_TEST_EFFORT_IDS.indexOf(effort)
+      );
+      expect(order.length).toBeGreaterThan(0);
+      expect(order).toEqual([...new Set(order)].sort((a, b) => a - b));
+    }
+  });
+
+  test.prop([
+    fc
+      .oneof(
+        trickyText(),
+        fc.constantFrom("", "__proto__", "constructor", " openai.gpt-6-luna")
+      )
+      .filter(
+        (id) => !(RUBRIC_TEST_MODEL_IDS as readonly string[]).includes(id)
+      ),
+  ])("offers an unknown model nothing", (id) => {
+    expect(rubricTestEfforts(id)).toEqual([]);
   });
 });

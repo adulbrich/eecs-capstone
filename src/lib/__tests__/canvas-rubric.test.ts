@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { fc, test } from "@fast-check/vitest";
+import Papa from "papaparse";
 import { describe, expect, it } from "vitest";
 import {
   CANVAS_RUBRIC_TEMPLATE,
@@ -204,4 +206,35 @@ describe("parseCanvasRubricCsv", () => {
       `has ${count} ratings`
     );
   });
+});
+
+describe("the rubric template", () => {
+  const template = parseCanvasRubricCsv(CANVAS_RUBRIC_TEMPLATE);
+  const cells = Papa.parse<string[]>(CANVAS_RUBRIC_TEMPLATE, {
+    delimiter: ",",
+  }).data;
+
+  it("is worth its top rating on every criterion", () => {
+    for (const criterion of template[0]?.criteria ?? []) {
+      expect(criterion.maxPoints).toBe(
+        Math.max(...criterion.ratings.map((rating) => rating.points))
+      );
+    }
+  });
+
+  test.prop([
+    fc.boolean(),
+    fc.constantFrom("\r\n", "\n"),
+    fc.boolean(),
+    fc.nat({ max: 3 }),
+  ])(
+    "reads the same after a spreadsheet writes it back",
+    (quotes, newline, bom, blankLines) => {
+      const text =
+        (bom ? "\u{FEFF}" : "") +
+        Papa.unparse(cells, { quotes, newline }) +
+        newline.repeat(blankLines);
+      expect(parseCanvasRubricCsv(text)).toEqual(template);
+    }
+  );
 });
