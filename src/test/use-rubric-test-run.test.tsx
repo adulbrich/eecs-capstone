@@ -21,7 +21,7 @@ afterEach(() => {
 
 const CONFIG: RunConfig = {
   canned: null,
-  grading: { model: "openai.gpt-6.2-sol", effort: "high" },
+  grading: { model: "openai.gpt-6.2-sol", effort: "medium" },
   review: { model: "openai.gpt-6.1-terra", effort: "low" },
   rubricCsv: "csv text",
   rubric: {
@@ -42,7 +42,7 @@ const CONFIG: RunConfig = {
 
 const FIRST: RubricPassResult = {
   model: "openai.gpt-6.2-sol",
-  effort: "high",
+  effort: "medium",
   total: 5,
   scores: [{ criterionId: "c1", points: 5, canned: [], comment: "Fine." }],
 };
@@ -71,7 +71,7 @@ describe("useRubricTestRun", () => {
     expect(gradeForm.get("rubric")).toBe("csv text");
     expect(gradeForm.get("rubricName")).toBe("Lab 3");
     expect(gradeForm.get("model")).toBe("openai.gpt-6.2-sol");
-    expect(gradeForm.get("effort")).toBe("high");
+    expect(gradeForm.get("effort")).toBe("medium");
     const reviewForm = review.mock.calls[0]?.[0] as FormData;
     expect(reviewForm.get("model")).toBe("openai.gpt-6.1-terra");
     expect(reviewForm.get("effort")).toBe("low");

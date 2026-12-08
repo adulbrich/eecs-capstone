@@ -829,6 +829,10 @@ The model cards mention `input_file` only for `bedrock-runtime`, but Mantle take
 
 They 400 with `unsupported_value`; GPT-6 Luna and 6.1 Terra take it, and all four take `low` through `max`. The rubric test offers `none` only on the models that take it (`RUBRIC_TEST_MODELS`), and the server refuses any other pair before the call.
 
+### CloudFront ends a request at 30 s, before the ALB and Mantle do at 60
+
+The app distribution's VPC origin sets no `origin_read_timeout`, so CloudFront waits the AWS default of 30 s, while the ALB idle timeout and `MANTLE_TIMEOUT_MS` are 60. A server function past 30 s fails in the browser; the task logs an `AbortError` as the client closes and keeps waiting on Mantle, which bills the call. On 2026-12-08 GPT-6.2 Sol ran 37 s and 57 s at high and past 60 s at extra high on staff's PDFs, so the rubric test offers no effort above medium.
+
 ### Reasoning models reject sampling parameters and spend the output budget
 
 The review sends no `temperature` or `top_p`. Reasoning tokens spend `max_output_tokens` before the tool call, and running out arrives as `status: "incomplete"`, which `parseReviewResponse` reports as its own error.

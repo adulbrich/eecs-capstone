@@ -51,7 +51,7 @@ function Editor({
   return (
     <CannedCommentsEditor
       draft={draft}
-      grading={{ model: "openai.gpt-6.2-sol", effort: "high" }}
+      grading={{ model: "openai.gpt-6.2-sol", effort: "medium" }}
       mode={mode}
       onChange={setDraft}
       onModeChange={setMode}

@@ -13,8 +13,18 @@ import {
 } from "#/lib/rubric-test";
 
 describe("rubric test choices", () => {
-  it("offers exactly the efforts Mantle takes", () => {
+  it("labels exactly the efforts Mantle takes", () => {
     expect(RUBRIC_TEST_EFFORT_IDS).toEqual([...MANTLE_REASONING_EFFORTS]);
+  });
+
+  it("offers no effort above medium, which ran past CloudFront's 30 s", () => {
+    for (const model of RUBRIC_TEST_MODELS) {
+      expect(
+        rubricTestEfforts(model.id).filter(
+          (effort) => !["none", "low", "medium"].includes(effort)
+        )
+      ).toEqual([]);
+    }
   });
 
   it("offers none only on the models that take it", () => {

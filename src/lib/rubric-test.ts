@@ -28,21 +28,35 @@ export const RUBRIC_TEST_EFFORT_IDS = RUBRIC_TEST_EFFORTS.map(
   (effort) => effort.id
 ) as [RubricTestEffort, ...RubricTestEffort[]];
 
-const ANY_EFFORT = RUBRIC_TEST_EFFORT_IDS;
-const NOT_NONE = RUBRIC_TEST_EFFORT_IDS.filter((effort) => effort !== "none");
+/**
+ * Medium at most. CloudFront ends a request at 30 s, and on staff's own PDFs
+ * on 2026-12-08 GPT-6.2 Sol took 37 s and 57 s at high and over 60 s at extra
+ * high: each was cut and still billed. Mantle itself takes every effort.
+ */
+const UP_TO_MEDIUM = ["none", "low", "medium"] as const;
+const LOW_TO_MEDIUM = ["low", "medium"] as const;
 
 /**
  * The models either pass may run on, as Bedrock Mantle names them, with the
- * efforts each accepts (probed 2026-12-05: 6.2 Sol and Astra refuse `none`).
+ * efforts each is offered (probed 2026-12-05: 6.2 Sol and Astra refuse
+ * `none`).
  * Every one is served under `/openai/v1` in us-east-1, the region the app's
  * other Mantle calls already use. There is no GPT-6.2 Luna or Terra, so each
  * tier's newest model is offered.
  */
 export const RUBRIC_TEST_MODELS = [
-  { id: "openai.gpt-6-luna", label: "GPT-6 Luna", efforts: ANY_EFFORT },
-  { id: "openai.gpt-6.1-terra", label: "GPT-6.1 Terra", efforts: ANY_EFFORT },
-  { id: "openai.gpt-6.2-sol", label: "GPT-6.2 Sol", efforts: NOT_NONE },
-  { id: "openai.gpt-6.2-astra", label: "GPT-6.2 Astra", efforts: NOT_NONE },
+  { id: "openai.gpt-6-luna", label: "GPT-6 Luna", efforts: UP_TO_MEDIUM },
+  {
+    id: "openai.gpt-6.1-terra",
+    label: "GPT-6.1 Terra",
+    efforts: UP_TO_MEDIUM,
+  },
+  { id: "openai.gpt-6.2-sol", label: "GPT-6.2 Sol", efforts: LOW_TO_MEDIUM },
+  {
+    id: "openai.gpt-6.2-astra",
+    label: "GPT-6.2 Astra",
+    efforts: LOW_TO_MEDIUM,
+  },
 ] as const;
 
 export type RubricTestModel = (typeof RUBRIC_TEST_MODELS)[number]["id"];
@@ -60,7 +74,7 @@ export interface RubricPassChoice {
 /**
  * The page's defaults, labelled as recommended. Medium is the effort the live
  * run on 2026-12-05 used: Sol graded and Luna reviewed a 3-page PDF in under
- * 4 s each, which leaves room under the 60 s limit for a longer PDF. Luna
+ * 4 s each, which leaves room under the 30 s limit for a longer PDF. Luna
  * reviews because it is the model the review was asked for.
  */
 export const RECOMMENDED_GRADING: RubricPassChoice = {

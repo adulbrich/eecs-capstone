@@ -210,10 +210,10 @@ async function finish<T>(viewer: AuthUser, run: RubricRun<T>): Promise<T> {
 }
 
 /**
- * The first pass: one PDF, one call, so no request chains two calls under the
- * load balancer's 60 s idle timeout; the page fans out. A stalled call can
- * still meet that timeout before Mantle's own 60 s abort, and fails as any
- * other pass does, with a retry.
+ * The first pass: one PDF, one call, so no request chains two calls under
+ * CloudFront's 30 s origin read timeout; the page fans out. A call past it
+ * fails in the browser while the server waits on, up to Mantle's own 60 s
+ * abort, so the efforts offered are the ones that answer well inside 30 s.
  */
 export async function gradeRubricSubmissionAs(
   viewer: AuthUser,

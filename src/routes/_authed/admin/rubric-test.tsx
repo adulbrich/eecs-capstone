@@ -278,8 +278,9 @@ function RubricTestPage() {
           />
         </div>
         <p className="text-muted-foreground -mt-2 text-xs">
-          Higher effort reads more closely, takes longer and costs more, and
-          each pass must finish within 60 seconds.
+          Higher effort reads more closely, takes longer and costs more. Each
+          pass must finish within 30 seconds, so no effort above medium is
+          offered: high ran past that on real submissions.
         </p>
 
         {rubricFile && rubric && (
