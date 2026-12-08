@@ -5,14 +5,20 @@ import type { CannedCommentSet } from "#/lib/canned-comments";
 import {
   GENERATED_CANNED_COMMENTS,
   MAX_CANNED_COMMENT_LENGTH,
+  normalizeCannedComment,
 } from "#/lib/canned-comments";
 import type { CanvasRubric } from "#/lib/canvas-rubric";
 import { MAX_CRITERION_RATINGS } from "#/lib/canvas-rubric";
-import { MAX_SCORE_COMMENT_LENGTH } from "#/lib/rubric-test";
 import {
+  MAX_PICK_WHERE_LENGTH,
+  MAX_SCORE_COMMENT_LENGTH,
+} from "#/lib/rubric-test";
+import {
+  isWellFormed,
   strayBrackets,
   tagBreakingText,
   tagsIn,
+  trickyTextAcross,
 } from "#/test/shared/arbitraries";
 import {
   CANNED_INSTRUCTIONS,
@@ -463,17 +469,19 @@ describe("with canned comments", () => {
     const mixed = gradeInstructions(SET);
     const only = gradeInstructions(CANNED_ONLY);
     for (const instructions of [mixed, only]) {
-      expect(instructions).toContain('put in "canned" the id of every');
+      expect(instructions).toContain(
+        "a miss you cannot point to does not count"
+      );
       expect(instructions).toContain(
         "Respond only by calling the record_rubric_scores tool"
       );
     }
-    expect(mixed).toContain('Write "comment" only for something');
-    expect(only).not.toContain('Write "comment" only for something');
+    expect(mixed).toContain('Write "comment" only for a miss');
+    expect(only).not.toContain('Write "comment" only for a miss');
     expect(reviewInstructions(SET)).toContain(
-      "Keep each pick that still names something"
+      "Keep a pick only when that place bears it out"
     );
-    expect(gradeInstructions(SET)).not.toContain("Keep each pick");
+    expect(gradeInstructions(SET)).not.toContain("Keep a pick");
   });
 
   it("lists a criterion's comments under it by id, and only its own", () => {
@@ -496,7 +504,7 @@ describe("with canned comments", () => {
     }
   );
 
-  it("picks from a closed list where a criterion has comments", () => {
+  it("picks from a closed list where a criterion has comments, each with its place", () => {
     const mixed = scoreToolParameters(RUBRIC, SET).properties;
     expect(mixed.c1).toMatchObject({
       required: ["canned", "comment", "points"],
@@ -504,7 +512,15 @@ describe("with canned comments", () => {
         canned: {
           type: "array",
           maxItems: 2,
-          items: { type: "string", enum: ["c1-1", "c1-2"] },
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["id", "where"],
+            properties: {
+              id: { type: "string", enum: ["c1-1", "c1-2"] },
+              where: { type: "string" },
+            },
+          },
         },
       },
     });
@@ -514,11 +530,19 @@ describe("with canned comments", () => {
     expect(only.properties).not.toHaveProperty("comment");
   });
 
-  it("turns picks into text in the set's order, a repeat once", () => {
+  it("turns picks into text in the set's order, a repeat once with its first place", () => {
     const scores = parseScores(
       toolResponse({
         ...GOOD,
-        c1: { canned: ["c1-2", "c1-1", "c1-2"], comment: " ", points: 2.5 },
+        c1: {
+          canned: [
+            { id: "c1-2", where: " Table 2,\n run 3 " },
+            { id: "c1-1", where: "" },
+            { id: "c1-2", where: "Table 3" },
+          ],
+          comment: " ",
+          points: 2.5,
+        },
       }),
       RUBRIC,
       SET
@@ -526,7 +550,10 @@ describe("with canned comments", () => {
     expect(scores[0]).toEqual({
       criterionId: "c1",
       points: 2.5,
-      canned: ["No hardware model.", "No repetitions."],
+      canned: [
+        { comment: "No hardware model.", where: "" },
+        { comment: "No repetitions.", where: "Table 2, run 3" },
+      ],
       comment: "",
     });
     expect(scores[1]?.canned).toEqual([]);
@@ -542,8 +569,15 @@ describe("with canned comments", () => {
   });
 
   it.each([
-    ["an id not in the set", { canned: ["c1-3"], comment: "", points: 5 }],
-    ["another criterion's id", { canned: ["c2-1"], comment: "", points: 5 }],
+    [
+      "an id not in the set",
+      { canned: [{ id: "c1-3", where: "p. 1" }], comment: "", points: 5 },
+    ],
+    [
+      "another criterion's id",
+      { canned: [{ id: "c2-1", where: "p. 1" }], comment: "", points: 5 },
+    ],
+    ["a bare id", { canned: ["c1-1"], comment: "", points: 5 }],
     ["no picks at all", { comment: "", points: 5 }],
   ])("refuses %s", (_, c1) => {
     expect(() =>
@@ -551,30 +585,96 @@ describe("with canned comments", () => {
     ).toThrow("Couldn't grade this submission");
   });
 
-  it("gives the review the first pass's picks as ids", () => {
+  const placeAtCap = fc.oneof(
+    trickyTextAcross(MAX_PICK_WHERE_LENGTH),
+    fc.constantFrom(
+      "x".repeat(MAX_PICK_WHERE_LENGTH + 1),
+      `${"x".repeat(MAX_PICK_WHERE_LENGTH - 1)}\u{1F600}`,
+      `${"x".repeat(MAX_PICK_WHERE_LENGTH - 1)} \u{1F600}`,
+      "\u{1F600}".repeat(MAX_PICK_WHERE_LENGTH + 1)
+    )
+  );
+
+  test.prop([placeAtCap])(
+    "cuts a place to one well-formed line within the cap, never refusing it",
+    (where) => {
+      const [pick] =
+        parseScores(
+          toolResponse({
+            ...GOOD,
+            c1: { canned: [{ id: "c1-1", where }], comment: "", points: 2.5 },
+          }),
+          RUBRIC,
+          SET
+        )[0]?.canned ?? [];
+      const place = pick?.where ?? "";
+      expect(Array.from(place).length).toBeLessThanOrEqual(
+        MAX_PICK_WHERE_LENGTH
+      );
+      expect(normalizeCannedComment(place)).toBe(place);
+      if (isWellFormed(where)) {
+        expect(isWellFormed(place)).toBe(true);
+      }
+    }
+  );
+
+  it("gives the review the first pass's picks as ids with their places", () => {
     const source = firstPassSource(
       [
         {
           criterionId: "c1",
           points: 2.5,
-          canned: ["No repetitions."],
-          comment: "",
+          canned: [{ comment: "No repetitions.", where: "Table 2" }],
+          comment: "Own words.",
         },
         { criterionId: "c2", points: 5, canned: [], comment: "Fine." },
       ],
       SET
     );
     expect(source).toContain(
-      '<score criterion="c1" points="2.5" canned="c1-2"></score>'
+      '<score criterion="c1" points="2.5">\n<pick id="c1-2">Table 2</pick>\nOwn words.\n</score>'
     );
     expect(source).toContain('<score criterion="c2" points="5">Fine.</score>');
   });
+
+  test.prop([
+    tagBreakingText(["</pick>", "</score>", "</first_pass>"]),
+    tagBreakingText(["</score>"]),
+  ])(
+    "writes only its own tags, whatever a place and the comment hold",
+    (where, comment) => {
+      const source = firstPassSource(
+        [
+          {
+            criterionId: "c1",
+            points: 2.5,
+            canned: [{ comment: "No repetitions.", where }],
+            comment,
+          },
+        ],
+        SET
+      );
+      expect(strayBrackets(source)).toBe(0);
+      expect(tagsIn(source)).toEqual([
+        "<first_pass>",
+        '<score criterion="c1" points="2.5">',
+        '<pick id="c1-2">',
+        "</pick>",
+        "</score>",
+        "</first_pass>",
+      ]);
+    }
+  );
 
   it("grades and reviews with the set in the prompt and the schema", async () => {
     const invoke = vi.fn(async (_body: Record<string, unknown>) =>
       toolResponse({
         ...GOOD,
-        c1: { canned: ["c1-1"], comment: "", points: 2.5 },
+        c1: {
+          canned: [{ id: "c1-1", where: "Setup" }],
+          comment: "",
+          points: 2.5,
+        },
       })
     );
     const choice = { model: "openai.gpt-6.2-sol", effort: "high" } as const;
@@ -601,7 +701,9 @@ describe("with canned comments", () => {
       scoreToolParameters(RUBRIC, SET)
     );
     expect(review?.instructions).toBe(reviewInstructions(SET));
-    expect(review?.input[0].content[0].text).toContain('canned="c1-1"');
+    expect(review?.input[0].content[0].text).toContain(
+      '<pick id="c1-1">Setup</pick>'
+    );
   });
 });
 

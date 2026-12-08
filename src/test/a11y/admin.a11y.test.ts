@@ -220,13 +220,23 @@ async function answerCannedComments(page: Page): Promise<void> {
       {
         criterionId: "c2",
         points: 2.5,
-        canned: ["Does not identify the hardware model."],
+        canned: [
+          {
+            comment: "Does not identify the hardware model.",
+            where: 'Setup: "ran on a laptop" names no CPU or memory.',
+          },
+        ],
         comment: "",
       },
       {
         criterionId: "c3",
         points: 0,
-        canned: ["No best, average and worst case table."],
+        canned: [
+          {
+            comment: "No best, average and worst case table.",
+            where: "Results, which gives the average case only.",
+          },
+        ],
         comment: "",
       },
       {

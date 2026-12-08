@@ -113,10 +113,27 @@ export const MAX_RUBRIC_FILE_BYTES = 256 * 1024;
  */
 export const MAX_SCORE_COMMENT_LENGTH = 2000;
 
+/**
+ * Where a pick's miss shows: the prompt asks for about 25 words. The parser
+ * cuts it to this many code points, and the review takes no more back from the
+ * browser.
+ */
+export const MAX_PICK_WHERE_LENGTH = 500;
+
+/** A canned comment one pass picked, and where the submission shows the miss. */
+export interface CannedPick {
+  comment: string;
+  /**
+   * Blank when the grader named no place: the prompt asks for one, but strict
+   * mode takes no `minLength`, so nothing refuses a blank.
+   */
+  where: string;
+}
+
 /** One criterion's score from one pass. */
 export interface CriterionScore {
   /** The canned comments the pass picked, in the set's order (#932). */
-  canned: string[];
+  canned: CannedPick[];
   /** The grader's own words: blank when its canned picks say it all. */
   comment: string;
   criterionId: string;
@@ -144,7 +161,7 @@ export interface GradedSubmission {
 }
 
 interface CsvRow {
-  canned: string[];
+  canned: CannedPick[];
   comment: string;
   criterion: string;
   fileName: string;
@@ -157,6 +174,11 @@ interface CsvRow {
   reviewer: string;
 }
 
+/** "No repetitions. (Table 2, every row)", or the comment alone. */
+function pickText(pick: CannedPick): string {
+  return pick.where ? `${pick.comment} (${pick.where})` : pick.comment;
+}
+
 /**
  * With canned comments, the picks and the grader's own words in columns of
  * their own, so a reader tells reviewed wording from new (#932); without, the
@@ -167,7 +189,10 @@ function csvColumns(gradedWithSet: boolean): CsvColumn<CsvRow>[] {
     ? [
         // One comment a line: a canned comment may hold the "; " that
         // `toCsv` joins an array with.
-        { header: "Canned comments", value: (row) => row.canned.join("\n") },
+        {
+          header: "Canned comments",
+          value: (row) => row.canned.map(pickText).join("\n"),
+        },
         { header: "Own words", value: (row) => row.comment },
       ]
     : [{ header: "Comment", value: (row) => row.comment }];

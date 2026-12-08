@@ -16,6 +16,7 @@ import type {
   RubricPassResult,
 } from "#/lib/rubric-test";
 import {
+  MAX_PICK_WHERE_LENGTH,
   MAX_RUBRIC_FILE_BYTES,
   MAX_SCORE_COMMENT_LENGTH,
   MAX_SUBMISSION_BYTES,
@@ -148,7 +149,14 @@ function readFirstPass(
   const scoreSchema = z.object({
     criterionId: z.string(),
     points: z.number().finite(),
-    canned: z.array(z.string()).max(MAX_CANNED_COMMENTS),
+    canned: z
+      .array(
+        z.object({
+          comment: z.string(),
+          where: z.string().max(MAX_PICK_WHERE_LENGTH),
+        })
+      )
+      .max(MAX_CANNED_COMMENTS),
     comment: z.string().max(MAX_SCORE_COMMENT_LENGTH),
   });
   let scores: CriterionScore[];
@@ -168,7 +176,7 @@ function readFirstPass(
   }
   const picksFit = scores.every((score) => {
     const comments = set?.comments[score.criterionId] ?? [];
-    return score.canned.every((text) => comments.includes(text));
+    return score.canned.every((pick) => comments.includes(pick.comment));
   });
   if (!picksFit) {
     throw new Error(
