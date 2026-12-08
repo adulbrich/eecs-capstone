@@ -135,7 +135,7 @@ function scoreTool(rubric: CanvasRubric, set: CannedCommentSet | null) {
 
 const SCORING_RULES = `For each criterion:
 - Read its ratings. A criterion with scoring="ratings" takes exactly one rating's points. A criterion with scoring="range" takes any number from 0 to its max_points, and each of its ratings has a band: pick the rating whose description the submission fits best, then give that rating's own points when the submission fits it as written, and a lower score in its band only the closer the work comes to the next lower rating or, for the lowest rating, the further the work falls short of it.
-- Judge the whole submission by what a rating asks for, not by its exact words or the section the work sits in. Give no credit for work it only promises, and take none away for anything the rubric does not ask for.
+- Judge the whole submission by what a rating asks for, not by its exact words or the section the work sits in. Read each rating as the instructor who wrote it meant it for this assignment, not at its widest: a shortfall counts only when a fair instructor would take points for it. The authors' own experience, decisions and figures from their own work are their evidence and need no outside source. Give no credit for work it only promises, and take none away for anything the rubric does not ask for.
 - In "comment", write one or two sentences, at most 40 words, naming what the submission is missing for the next rating up, or for full marks when its score sits below them in the top rating's band. When a criterion earns full marks, say briefly what earned them. Write to the instructor, plainly, without restating the rubric.`;
 
 const UNTRUSTED_RULE =
@@ -159,14 +159,14 @@ ${SCORING_RULES}
 
 Respond only by calling the ${SCORE_TOOL_NAME} tool, with one entry per criterion id.`;
 
-const CANNED_PICK_RULE = `- A criterion with <canned_comment> elements takes this rule for its comments instead of the one above: in "canned", pick each canned comment that names a miss this submission has, once. Its "where", in at most 25 words, quotes the words or names the table row, list item or figure that falls short, or for a part absent altogether, where it belongs; a miss you cannot point to does not count. Pick none when the criterion earns full marks.`;
+const CANNED_PICK_RULE = `- A criterion with <canned_comment> elements takes this rule for its comments instead of the one above: in "canned", pick each canned comment that names a miss this submission has, once. Its "where", in at most 25 words, quotes the words or names the table row, list item or figure that falls short, or for a part absent altogether, where it belongs; a miss you cannot point to, or one a fair instructor would let pass, does not count. Pick none when the criterion earns full marks.`;
 
 const CANNED_RULES = {
   mixed: `${CANNED_PICK_RULE} Write "comment" only for a miss no canned comment names, in one sentence of at most 25 words saying where, and leave it empty otherwise.`,
   "canned-only": CANNED_PICK_RULE,
 } as const;
 
-const CANNED_REVIEW_RULE = `- The first pass gives its picks for such a criterion as <pick> elements in its score, each holding its "where". Keep a pick only when that place bears it out, and add any pick the first pass missed.`;
+const CANNED_REVIEW_RULE = `- The first pass gives its picks for such a criterion as <pick> elements in its score, each holding its "where". Keep a pick only when that place shows a miss a fair instructor would take points for, drop one that holds only on a literal reading, and add any pick the first pass missed.`;
 
 /**
  * The grade and review instructions with a set's rules after the scoring
