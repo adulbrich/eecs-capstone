@@ -31,7 +31,7 @@ export interface RunItem {
 
 interface Job {
   /** The first pass to review, when grading already succeeded. */
-  from?: RubricPassResult | undefined;
+  first?: RubricPassResult | undefined;
   item: RunItem;
 }
 
@@ -47,17 +47,25 @@ export interface Run {
  */
 const CONCURRENCY = 3;
 
+export const EDGE_TIMEOUT =
+  "The server did not answer within 30 seconds. Retry, or grade again at a lower effort.";
 export const EDGE_FAILURE =
-  "The server did not answer within 30 seconds. Retry, or choose a lower effort.";
+  "The server failed before it answered. Retry in a moment.";
+
+const GATEWAY_TIMEOUT = /\b504\b/u;
 
 /**
- * CloudFront answers a request it cut at 30 s with its own HTML error page,
- * which the server function client throws as the message, so the card would
- * show raw markup. Any HTML body reads as that cut.
+ * An error page from CloudFront or the load balancer, which the server
+ * function client throws as the message, so the card would show raw markup.
+ * A 504 is CloudFront's 30 s cut; a 502 or 503 is a task going away, which
+ * a lower effort does not help.
  */
 function passError(error: unknown): string {
   const message = errorMessage(error, "Couldn't grade this submission.");
-  return message.trimStart().startsWith("<") ? EDGE_FAILURE : message;
+  if (!message.trimStart().startsWith("<")) {
+    return message;
+  }
+  return GATEWAY_TIMEOUT.test(message) ? EDGE_TIMEOUT : EDGE_FAILURE;
 }
 
 function formFor(
@@ -151,7 +159,7 @@ export function useRubricTestRun() {
           job && mountedRef.current;
           job = queue.shift()
         ) {
-          await process(config, job.item, job.from);
+          await process(config, job.item, job.first);
         }
       };
       try {
@@ -184,7 +192,8 @@ export function useRubricTestRun() {
 
   /**
    * Failed PDFs again, each from where it stopped: the review alone when its
-   * first pass came back. They show as queued until a worker reaches them.
+   * first pass came back. They show as queued, first pass included, until a
+   * worker reaches them.
    */
   const retryItems = useCallback(
     async (items: RunItem[]) => {
@@ -193,14 +202,14 @@ export function useRubricTestRun() {
       }
       const jobs = items.flatMap((item) =>
         item.status.phase === "failed"
-          ? [{ item, from: item.status.first }]
+          ? [{ item, first: item.status.first }]
           : []
       );
       if (jobs.length === 0) {
         return;
       }
-      for (const { item } of jobs) {
-        update(item.id, { phase: "queued" });
+      for (const { item, first } of jobs) {
+        update(item.id, { phase: "queued", first });
       }
       await drain(run.config, jobs);
     },

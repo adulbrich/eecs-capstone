@@ -280,7 +280,7 @@ function RubricTestPage() {
         <p className="text-muted-foreground -mt-2 text-xs">
           Higher effort reads more closely, takes longer and costs more. Each
           pass must finish within 30 seconds, so no effort above medium is
-          offered: high ran past that on real submissions.
+          offered: high ran past that on staff's sample PDFs.
         </p>
 
         {rubricFile && rubric && (
@@ -341,7 +341,7 @@ function RubricTestPage() {
                 variant="ghost"
               >
                 <Trash2 aria-hidden="true" />
-                Remove all
+                Remove all PDFs
               </Button>
             )}
           </div>

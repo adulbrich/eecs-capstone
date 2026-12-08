@@ -831,7 +831,7 @@ They 400 with `unsupported_value`; GPT-6 Luna and 6.1 Terra take it, and all fou
 
 ### CloudFront ends a request at 30 s, before the ALB and Mantle do at 60
 
-The app distribution's VPC origin sets no `origin_read_timeout`, so CloudFront waits the AWS default of 30 s, while the ALB idle timeout and `MANTLE_TIMEOUT_MS` are 60. A server function past 30 s fails in the browser; the task logs an `AbortError` as the client closes and keeps waiting on Mantle, which bills the call. On 2026-12-08 GPT-6.2 Sol ran 37 s and 57 s at high and past 60 s at extra high on staff's PDFs, so the rubric test offers no effort above medium.
+The app distribution's VPC origin sets no `origin_read_timeout`, so CloudFront waits the AWS default of 30 s, while the ALB idle timeout and `MANTLE_TIMEOUT_MS` are 60. A server function past 30 s fails in the browser; the task logs an `AbortError` as the client closes and keeps waiting on Mantle, which bills the call. The rubric test caps its efforts at medium for this reason (`RUBRIC_TEST_MODELS`).
 
 ### Reasoning models reject sampling parameters and spend the output budget
 

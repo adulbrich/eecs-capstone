@@ -12,6 +12,7 @@ vi.mock("#/server/rubric-test", () => ({
 import type { RunConfig } from "#/components/rubric-test/use-rubric-test-run";
 import {
   EDGE_FAILURE,
+  EDGE_TIMEOUT,
   useRubricTestRun,
 } from "#/components/rubric-test/use-rubric-test-run";
 import type { RubricPassResult } from "#/lib/rubric-test";
@@ -202,16 +203,57 @@ describe("useRubricTestRun", () => {
     expect(peak).toBe(3);
   });
 
-  it("reports the edge's HTML error page as a plain sentence", async () => {
-    grade.mockRejectedValue(
-      new Error("<html><body><h1>504 Gateway Timeout ERROR</h1></body></html>")
-    );
+  it.each([
+    [
+      "CloudFront's 30 s cut",
+      "<html><h1>504 Gateway Timeout ERROR</h1></html>",
+      EDGE_TIMEOUT,
+    ],
+    [
+      "a load balancer 502",
+      "<html><title>502 Bad Gateway</title></html>",
+      EDGE_FAILURE,
+    ],
+  ])("reports %s as a plain sentence", async (_, body, error) => {
+    grade.mockRejectedValue(new Error(body));
     const { result } = renderHook(() => useRubricTestRun());
     await act(() => result.current.start(CONFIG, [pdf("a.pdf")]));
     expect(result.current.run?.items[0]?.status).toEqual({
       phase: "failed",
-      error: EDGE_FAILURE,
+      error,
       first: undefined,
     });
+  });
+
+  it("keeps a retried review's first pass on show while it waits", async () => {
+    grade.mockResolvedValue(FIRST);
+    review.mockRejectedValue(new Error("Couldn't grade this submission."));
+    const { result } = renderHook(() => useRubricTestRun());
+    await act(() =>
+      result.current.start(
+        CONFIG,
+        ["a", "b", "c", "d"].map((name) => pdf(`${name}.pdf`))
+      )
+    );
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    review.mockImplementation(async () => {
+      await gate;
+      return REVIEWED;
+    });
+    let finished: Promise<void> = Promise.resolve();
+    act(() => {
+      finished = result.current.retryFailed();
+    });
+    await waitFor(() => expect(review).toHaveBeenCalledTimes(7));
+    expect(result.current.run?.items[3]?.status).toEqual({
+      phase: "queued",
+      first: FIRST,
+    });
+    release?.();
+    await act(() => finished);
+    expect(result.current.failedCount).toBe(0);
   });
 });

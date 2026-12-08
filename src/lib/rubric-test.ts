@@ -29,9 +29,9 @@ export const RUBRIC_TEST_EFFORT_IDS = RUBRIC_TEST_EFFORTS.map(
 ) as [RubricTestEffort, ...RubricTestEffort[]];
 
 /**
- * Medium at most. CloudFront ends a request at 30 s, and on staff's own PDFs
- * on 2026-12-08 GPT-6.2 Sol took 37 s and 57 s at high and over 60 s at extra
- * high: each was cut and still billed. Mantle itself takes every effort.
+ * Medium at most. CloudFront ends a request at 30 s, and on staff's sample
+ * PDFs on 2026-12-08 GPT-6.2 Sol took 37 s and 57 s at high and over 60 s at
+ * extra high: each was cut and still billed. Mantle itself takes every effort.
  */
 const UP_TO_MEDIUM = ["none", "low", "medium"] as const;
 const LOW_TO_MEDIUM = ["low", "medium"] as const;
@@ -163,7 +163,8 @@ export interface RubricPassResult {
 
 /** Where one PDF is in its two passes, as the page shows it. */
 export type SubmissionStatus =
-  | { phase: "queued" }
+  /** A retried review keeps its first pass on show while it waits. */
+  | { phase: "queued"; first?: RubricPassResult | undefined }
   | { phase: "grading" }
   | { phase: "reviewing"; first: RubricPassResult }
   | { phase: "done"; first: RubricPassResult; reviewed: RubricPassResult }
