@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  CANVAS_RUBRIC_TEMPLATE,
   MAX_CRITERION_RATINGS,
   MAX_RUBRIC_CRITERIA,
   parseCanvasRubricCsv,
@@ -21,6 +22,24 @@ const HEADER =
   "Rubric Name,Criteria Name,Criteria Description,Criteria Enable Range,Rating Name,Rating Description,Rating Points,Rating Name,Rating Description,Rating Points";
 
 describe("parseCanvasRubricCsv", () => {
+  it("reads the template the rubric test page offers", () => {
+    const [rubric, ...rest] = parseCanvasRubricCsv(CANVAS_RUBRIC_TEMPLATE);
+    expect(rest).toEqual([]);
+    expect(rubric?.name).toBe("Project Report");
+    expect(
+      rubric?.criteria.map((criterion) => [
+        criterion.name,
+        criterion.useRange,
+        criterion.ratings.length,
+      ])
+    ).toEqual([
+      ["Problem statement", false, 3],
+      ["Evaluation", true, 3],
+      ["Writing", false, 2],
+    ]);
+    expect(rubric?.pointsPossible).toBe(20);
+  });
+
   it("reads every rubric in a Canvas export, in file order", () => {
     const rubrics = parseCanvasRubricCsv(EXPORT);
     expect(rubrics.map((rubric) => rubric.name)).toEqual([

@@ -155,4 +155,47 @@ describe("useRubricTestRun", () => {
       result.current.run?.items.every((item) => item.status.phase === "done")
     ).toBe(true);
   });
+
+  it("retries every failed PDF from where it stopped, three at a time", async () => {
+    const names = ["a", "b", "c", "d", "e"];
+    // a and b fail grading, c to e fail review; then everything succeeds.
+    grade.mockImplementation((form: FormData) => {
+      const name = (form.get("submission") as File).name;
+      return ["a.pdf", "b.pdf"].includes(name)
+        ? Promise.reject(new Error("Couldn't grade this submission."))
+        : Promise.resolve(FIRST);
+    });
+    review.mockRejectedValue(new Error("Couldn't grade this submission."));
+    const { result } = renderHook(() => useRubricTestRun());
+    await act(() =>
+      result.current.start(
+        CONFIG,
+        names.map((name) => pdf(`${name}.pdf`))
+      )
+    );
+    expect(result.current.failedCount).toBe(5);
+    expect(grade).toHaveBeenCalledTimes(5);
+
+    let inFlight = 0;
+    let peak = 0;
+    const slow = async <T,>(value: T) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      return value;
+    };
+    grade.mockImplementation(() => slow(FIRST));
+    review.mockImplementation(() => slow(REVIEWED));
+    await act(() => result.current.retryFailed());
+
+    expect(result.current.failedCount).toBe(0);
+    expect(
+      result.current.run?.items.every((item) => item.status.phase === "done")
+    ).toBe(true);
+    // Only a and b are graded again; c to e go straight to review.
+    expect(grade).toHaveBeenCalledTimes(7);
+    expect(review).toHaveBeenCalledTimes(8);
+    expect(peak).toBe(3);
+  });
 });
