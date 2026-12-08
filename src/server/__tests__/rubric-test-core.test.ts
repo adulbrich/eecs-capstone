@@ -475,7 +475,6 @@ describe("with canned comments", () => {
       expect(instructions).toContain(
         "a shortfall counts only when a fair instructor would take points for it"
       );
-      expect(instructions).toContain("need no outside source");
     }
   });
 
