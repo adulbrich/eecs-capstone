@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import ts from "typescript";
+import * as ts from "#/test/shared/typescript";
 
 /**
  * Finds every hand-written copy of a vocabulary.
@@ -116,34 +116,6 @@ function typeScriptFilesUnder(dir: string): string[] {
   return found;
 }
 
-function parse(file: string, source: string): ts.SourceFile {
-  const sourceFile = ts.createSourceFile(
-    file,
-    source,
-    ts.ScriptTarget.Latest,
-    /* setParentNodes */ true,
-    file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  );
-  // A file the parser could not read yields an empty tree, which this scan
-  // would read as "no copies here" rather than as a problem. Same reasoning
-  // and same failure mode as `server-fn-scan.ts`, which records why the
-  // internal `parseDiagnostics` is read rather than trusted to exist.
-  const parseErrors = (
-    sourceFile as unknown as { parseDiagnostics?: unknown[] }
-  ).parseDiagnostics;
-  if (!Array.isArray(parseErrors)) {
-    throw new Error(
-      "TypeScript no longer exposes parseDiagnostics, so a file that fails to parse would be read as having no vocabulary copies. Replace this check with ts.transpileModule(source, { reportDiagnostics: true })."
-    );
-  }
-  if (parseErrors.length > 0) {
-    throw new Error(
-      `${file} did not parse, so it cannot be scanned for vocabulary copies. Fix the syntax error; typecheck will name it.`
-    );
-  }
-  return sourceFile;
-}
-
 /** One vocabulary: the exported name, and the members it holds. */
 export interface Vocabulary {
   members: ReadonlySet<string>;
@@ -157,7 +129,7 @@ export interface Vocabulary {
  */
 export function vocabulariesIn(file: string, source: string): Vocabulary[] {
   const found: Vocabulary[] = [];
-  for (const statement of parse(file, source).statements) {
+  for (const statement of ts.parseOrThrow(file, source).statements) {
     if (!ts.isVariableStatement(statement)) {
       continue;
     }
@@ -245,7 +217,7 @@ export function scanFile(
   source: string,
   vocabularies: readonly Vocabulary[]
 ): Copy[] {
-  const sourceFile = parse(file, source);
+  const sourceFile = ts.parseOrThrow(file, source);
   const copies: Copy[] = [];
 
   const record = (node: ts.Node, members: string[]) => {
@@ -291,7 +263,7 @@ export function scanFile(
         )
       );
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
 

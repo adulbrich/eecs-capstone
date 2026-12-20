@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import * as ts from "#/test/shared/typescript";
 
 /**
  * Enforces the `*As` first, `*ForCurrentUser` second convention documented in
@@ -35,7 +35,7 @@ function isExported(statement: ts.Statement): boolean {
   if (!ts.canHaveModifiers(statement)) {
     return false;
   }
-  const modifiers = ts.getModifiers(statement) ?? [];
+  const modifiers = statement.getModifiers() ?? [];
   return modifiers.some(
     (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword
   );
@@ -49,30 +49,7 @@ function isExported(statement: ts.Statement): boolean {
  * tree it had never checked.
  */
 function exportedNames(file: string, source: string): string[] {
-  const sourceFile = ts.createSourceFile(
-    file,
-    source,
-    ts.ScriptTarget.Latest,
-    /* setParentNodes */ false,
-    ts.ScriptKind.TS
-  );
-
-  // A file the parser could not read yields an empty tree, which the pairing
-  // below would read as "no wrappers here" rather than as a problem. The
-  // same guard, with the same reasoning, sits in `server-fn-scan.ts`.
-  const parseErrors = (
-    sourceFile as unknown as { parseDiagnostics?: unknown[] }
-  ).parseDiagnostics;
-  if (!Array.isArray(parseErrors)) {
-    throw new Error(
-      "TypeScript no longer exposes parseDiagnostics, so a file that fails to parse would be read as empty. Replace this check with ts.transpileModule(source, { reportDiagnostics: true })."
-    );
-  }
-  if (parseErrors.length > 0) {
-    throw new Error(
-      `${file} did not parse, so its exports cannot be read. Fix the syntax error; typecheck will name it.`
-    );
-  }
+  const sourceFile = ts.parseOrThrow(file, source);
 
   const names: string[] = [];
   for (const statement of sourceFile.statements) {

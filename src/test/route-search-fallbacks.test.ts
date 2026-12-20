@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import * as ts from "#/test/shared/typescript";
 
 /**
  * Every field of every route's `validateSearch` schema falls back on a bad
@@ -70,13 +70,7 @@ interface Scan {
 
 function scan(file: string): Scan {
   const source = readFileSync(file, "utf8");
-  const sourceFile = ts.createSourceFile(
-    file,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX
-  );
+  const sourceFile = ts.parseSource(file, source);
   const declarations = new Map<string, ts.Expression>();
   const validators: ts.Expression[] = [];
 
@@ -95,9 +89,9 @@ function scan(file: string): Scan {
     ) {
       validators.push(node.initializer);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  ts.forEachChild(sourceFile, visit);
+  sourceFile.forEachChild(visit);
 
   const result: Scan = { schemas: 0, unguarded: [] };
   for (const validator of validators) {

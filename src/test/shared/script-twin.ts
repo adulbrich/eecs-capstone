@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import * as ts from "#/test/shared/typescript";
 
 /**
  * Runs a script's own copy of some top-level declarations, without running
@@ -28,12 +28,7 @@ export function runScriptDeclarations<T>(
   names: readonly string[],
   globals: Record<string, unknown>
 ): T {
-  const file = ts.createSourceFile(
-    path,
-    readFileSync(path, "utf8"),
-    ts.ScriptTarget.Latest,
-    true
-  );
+  const file = ts.parseSource(path, readFileSync(path, "utf8"));
   const lifted = file.statements.filter((statement) =>
     declaredNames(statement).some((name) => names.includes(name))
   );

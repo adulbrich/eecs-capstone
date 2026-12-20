@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fc, test } from "@fast-check/vitest";
-import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { trickyText } from "#/test/shared/arbitraries";
+import * as ts from "#/test/shared/typescript";
 
 /**
  * Every once-only seed in `src/`, held to `CENSUS` below.
@@ -398,19 +398,13 @@ const HOOKS = new Set(["useState", "useRef", "useReducer"]);
 const UNCONTROLLED = new Set(["defaultValue", "defaultChecked"]);
 
 function parse(path: string, source = readFileSync(path, "utf8")) {
-  return ts.createSourceFile(
-    path,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  );
+  return ts.parseSource(path, source);
 }
 
 /** `node` and every node under it, in source order. */
 function descendants(node: ts.Node, into: ts.Node[] = []): ts.Node[] {
   into.push(node);
-  ts.forEachChild(node, (child) => {
+  node.forEachChild((child) => {
     descendants(child, into);
   });
   return into;
@@ -433,11 +427,14 @@ function isProperty(node: ts.Node): node is Property {
   );
 }
 
-/** What a property sets: `{ a: b }` sets `b`, and `{ a }` sets `a`. */
+/**
+ * What a property sets: `{ a: b }` sets `b`, and `{ a }` sets `a`. A shorthand
+ * name is always an identifier, though the compiler types it as any name.
+ */
 function propertyValue(property: Property): ts.Expression {
   return ts.isPropertyAssignment(property)
     ? property.initializer
-    : property.name;
+    : (property.name as ts.Identifier);
 }
 
 /** The value of every object literal property called `name` in `file`. */
