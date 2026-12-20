@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import ts from "typescript";
+import * as ts from "#/test/shared/typescript";
 
 /**
  * Finds every `createServerFn` endpoint in `src/`, and every use of it the
@@ -169,35 +169,7 @@ function withinImport(node: ts.Node): boolean {
  * thing this file exists to guarantee.
  */
 export function scanFile(file: string, source: string) {
-  const sourceFile = ts.createSourceFile(
-    file,
-    source,
-    ts.ScriptTarget.Latest,
-    /* setParentNodes */ true,
-    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  );
-
-  // A file the parser could not read yields an empty tree, which every
-  // assertion below would read as "nothing here" rather than as a problem.
-  // `npm run typecheck` catches this first in CI, but a check that can quietly
-  // examine nothing is the defect this whole file exists to remove.
-  // `parseDiagnostics` is internal, so a TypeScript release that renames it
-  // would leave this reading `undefined`. Treat absent and non-empty alike:
-  // otherwise the rename disarms the guard silently, which is the exact defect
-  // this block exists to prevent.
-  const parseErrors = (
-    sourceFile as unknown as { parseDiagnostics?: unknown[] }
-  ).parseDiagnostics;
-  if (!Array.isArray(parseErrors)) {
-    throw new Error(
-      "TypeScript no longer exposes parseDiagnostics, so a file that fails to parse would be read as empty. Replace this check with ts.transpileModule(source, { reportDiagnostics: true })."
-    );
-  }
-  if (parseErrors.length > 0) {
-    throw new Error(
-      `${file} did not parse, so its endpoints cannot be read. Fix the syntax error; typecheck will name it.`
-    );
-  }
+  const sourceFile = ts.parseOrThrow(file, source);
 
   const { foreign, names } = factoryImports(sourceFile);
   const declared: string[] = [];
@@ -249,7 +221,7 @@ export function scanFile(file: string, source: string) {
           .line + 1
       );
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
 

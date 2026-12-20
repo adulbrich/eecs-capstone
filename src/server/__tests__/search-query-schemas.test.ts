@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import * as ts from "#/test/shared/typescript";
 
 /**
  * Every search field under `src/server/` is `searchQuerySchema`, never a zod
@@ -36,30 +36,6 @@ function chainRoot(node: ts.Expression): string | null {
   return ts.isIdentifier(current) ? current.text : null;
 }
 
-function parse(file: string, source: string): ts.SourceFile {
-  const sourceFile = ts.createSourceFile(
-    file,
-    source,
-    ts.ScriptTarget.Latest,
-    /* setParentNodes */ false,
-    ts.ScriptKind.TS
-  );
-  const parseErrors = (
-    sourceFile as unknown as { parseDiagnostics?: unknown[] }
-  ).parseDiagnostics;
-  if (!Array.isArray(parseErrors)) {
-    throw new Error(
-      "TypeScript no longer exposes parseDiagnostics, so a file that fails to parse would be read as empty. Replace this check with ts.transpileModule(source, { reportDiagnostics: true })."
-    );
-  }
-  if (parseErrors.length > 0) {
-    throw new Error(
-      `${file} did not parse, so its schemas cannot be read. Fix the syntax error; typecheck will name it.`
-    );
-  }
-  return sourceFile;
-}
-
 /**
  * Every `q`/`query` property in the file whose value is a zod chain, as
  * `file:line root`. A property whose value is not built from an identifier
@@ -69,7 +45,7 @@ function parse(file: string, source: string): ts.SourceFile {
  */
 function queryFields(file: string): { location: string; root: string }[] {
   const source = readFileSync(join(SERVER_DIR, file), "utf8");
-  const sourceFile = parse(file, source);
+  const sourceFile = ts.parseOrThrow(file, source);
   const found: { location: string; root: string }[] = [];
 
   const visit = (node: ts.Node) => {
@@ -86,9 +62,9 @@ function queryFields(file: string): { location: string; root: string }[] {
         found.push({ location: `${file}:${line + 1}`, root });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  ts.forEachChild(sourceFile, visit);
+  sourceFile.forEachChild(visit);
   return found;
 }
 
