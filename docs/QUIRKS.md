@@ -777,7 +777,7 @@ The comment above the `appBaseUrl` check in `src/server/_internal/project-emails
 
 ### Mentorship is one nullable address, and the mark is the proposer's
 
-`mentor_email`, `student_proposed` and `project_programs` each have one staff-only writer (`updateProjectMentorshipAs`, `updateProjectProposerAs`, `updateProjectProgramsAs`), none on `ProjectInput` and none re-embedding ([ADR-0023](./adr/0023-mentorship-is-the-mentor-address.md)). No `mentor_id`, no claim: a mentor links by signing up with the address. `mentorNameSql` is a correlated subquery with `LIMIT 1`, since a join on `lower(email)` would fan a project into two rows. Only staff projections carry the mentor.
+`mentor_email`, `student_proposed` and `project_programs` each have one staff-only writer (`updateProjectMentorshipAs`, `updateProjectProposerAs`, `updateProjectProgramsAs`); a duplicate starts with the original's last two ([ADR-0074](./adr/0074-a-rerun-is-a-duplicate.md)). None is on `ProjectInput` and none re-embeds ([ADR-0023](./adr/0023-mentorship-is-the-mentor-address.md)). No `mentor_id`, no claim: a mentor links by signing up with the address. `mentorNameSql` is a correlated subquery with `LIMIT 1`, since a join on `lower(email)` would fan a project into two rows. Only staff projections carry the mentor.
 
 ### A comment's edit lock is computed before the viewer filter, and the row says so
 

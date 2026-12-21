@@ -27,9 +27,10 @@ export interface ProjectReruns {
 }
 
 /**
- * When a project last ran, for "Duplicated from X, archived <date>". Null when
- * the date is not on file, as for an import, or when it is neither published
- * nor archived any more.
+ * When a project was archived or published, whichever it is now, for
+ * "Duplicated from X, archived <date>". A republished project keeps its first
+ * publication date. Null when the date is not on file, as for an import, or
+ * when it is neither any more.
  */
 export function rerunDate(
   project: RerunProject

@@ -187,7 +187,7 @@ Each project carries:
       over, and so does the proposer, whoever clicks; the mentor, sponsorship, private
       notes, referral, comments, history and bookmarks do not. The dialog names the
       copies that already exist. An image that cannot be copied leaves the draft
-      without one, and the page says so. A copy's edit form says to update the text
+      without one, and the toast says so. A copy's edit form says to update the text
       while it is a draft.
 - [x] Soft delete: projects are marked deleted (not removed). Hidden from users;
       visible to staff in a dedicated view and restorable.

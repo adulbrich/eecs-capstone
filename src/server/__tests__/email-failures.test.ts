@@ -14,6 +14,7 @@ import {
   notifyCommentByEmail,
   notifyHardDeleteByEmail,
   notifyMentorNamedByEmail,
+  notifyProjectDuplicatedByEmail,
   notifyProposerReassignedByEmail,
   notifyTransitionByEmail,
 } from "#/server/_internal/project-emails";
@@ -126,6 +127,16 @@ describe("the email_failures metric filter in infra/alarms.tf", () => {
             mentorEmail: "mentor@example.com",
             project: { id: "p1", title: "Robot arm" },
           },
+          sesDown,
+          CONFIG
+        ),
+    },
+    {
+      notifier: "notifyProjectDuplicatedByEmail",
+      printed: /^Duplicate email failed for project p1$/u,
+      fail: () =>
+        notifyProjectDuplicatedByEmail(
+          { actorId: STAFF, copy: PROJECT },
           sesDown,
           CONFIG
         ),

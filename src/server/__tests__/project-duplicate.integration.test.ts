@@ -7,6 +7,7 @@ import {
   categories,
   notifications,
   programs,
+  projectBookmarks,
   projectCategories,
   projectComments,
   projectEditLog,
@@ -256,7 +257,7 @@ describe("what a duplicate carries over", () => {
     ).toEqual([]);
   });
 
-  it("writes nothing to the original, and leaves its comments and history there", async () => {
+  it("writes nothing to the original, and leaves what belongs to its run there", async () => {
     const admin = await makeUser("admin");
     const proposer = await makeUser();
     const source = await fullProject(proposer);
@@ -265,50 +266,67 @@ describe("what a duplicate carries over", () => {
       .insert(categories)
       .values({ domain: "project", name: "Robotics" })
       .returning();
+    const [program] = await db
+      .insert(programs)
+      .values({ courseId: "CS 461", courseName: "Capstone" })
+      .returning();
+    const projectId = source.id;
     await db
       .insert(projectCategories)
-      .values({ categoryId: cat.id, projectId: source.id });
+      .values({ categoryId: cat.id, projectId });
+    await db
+      .insert(projectPrograms)
+      .values({ programId: program.id, projectId });
+    await db.insert(projectBookmarks).values({ projectId, userId: admin.id });
     await db.insert(projectComments).values({
       authorId: proposer.id,
       content: "Ran well.",
-      projectId: source.id,
+      projectId,
     });
     await db.insert(projectStatusHistory).values({
       changedBy: admin.id,
       newStatus: "archived",
       oldStatus: "published",
-      projectId: source.id,
+      projectId,
     });
-    const before = await rowOf(source.id);
+    const rowsOf = async (of: string) => ({
+      bookmarks: await db
+        .select()
+        .from(projectBookmarks)
+        .where(eq(projectBookmarks.projectId, of)),
+      categories: await db
+        .select()
+        .from(projectCategories)
+        .where(eq(projectCategories.projectId, of)),
+      comments: await db
+        .select()
+        .from(projectComments)
+        .where(eq(projectComments.projectId, of)),
+      history: await db
+        .select()
+        .from(projectStatusHistory)
+        .where(eq(projectStatusHistory.projectId, of)),
+      programs: await db
+        .select()
+        .from(projectPrograms)
+        .where(eq(projectPrograms.projectId, of)),
+      project: await rowOf(of),
+    });
+    const before = await rowsOf(projectId);
 
     const { id } = await duplicateProjectAs(
       admin,
-      { id: source.id },
+      { id: projectId },
       { send: quiet }
     );
 
-    expect(await rowOf(source.id)).toEqual(before);
+    expect(await rowsOf(projectId)).toEqual(before);
     expect(await objectExists(key)).toBe(true);
-    const commentsOn = (projectId: string) =>
-      db
-        .select()
-        .from(projectComments)
-        .where(eq(projectComments.projectId, projectId));
-    const historyOn = (projectId: string) =>
-      db
-        .select()
-        .from(projectStatusHistory)
-        .where(eq(projectStatusHistory.projectId, projectId));
-    expect(await commentsOn(source.id)).toHaveLength(1);
-    expect(await commentsOn(id)).toHaveLength(0);
-    expect(await historyOn(source.id)).toHaveLength(1);
-    expect(await historyOn(id)).toHaveLength(0);
-    expect(
-      await db
-        .select()
-        .from(projectCategories)
-        .where(eq(projectCategories.projectId, source.id))
-    ).toHaveLength(1);
+    expect(await rowsOf(id)).toMatchObject({
+      bookmarks: [],
+      comments: [],
+      history: [],
+    });
   });
 
   it("keeps the copy when the original is gone, without the link", async () => {
@@ -340,7 +358,13 @@ describe("the image", () => {
     expect(projectImageKeys(id).owns(copied)).toBe(true);
     expect(await objectExists(copied)).toBe(true);
 
-    await updateProjectAs(owner, { id, imageUrl: "", title: copy.title });
+    const replacement = projectImageKeys(id).newKey();
+    await getObjectStorage().put(replacement, Buffer.from("b"), "image/webp");
+    await updateProjectAs(owner, {
+      id,
+      imageUrl: replacement,
+      title: copy.title,
+    });
     await settleBackgroundDeletes();
     expect(await objectExists(copied)).toBe(false);
     expect(await objectExists(key)).toBe(true);
@@ -376,30 +400,37 @@ describe("the image", () => {
     }
   );
 
-  it("takes the copied object back when the draft is not created", async () => {
-    const owner = await makeUser();
-    const source = await makeProject({ proposerId: owner.id });
-    await giveImage(source.id);
-    const storage = getObjectStorage();
-    const copyObject = vi.spyOn(storage, "copy");
-    // The project leaves the archive while its image is being copied, which
-    // only the check on the locked row can see.
-    copyObject.mockImplementationOnce(async (from, to) => {
-      await storage.put(to, Buffer.from(from), "image/webp");
-      await db
-        .update(projects)
-        .set({ deletedAt: new Date() })
-        .where(eq(projects.id, source.id));
-    });
+  // Both land while the image is being copied, which only the check on the
+  // locked row can see.
+  it.each([
+    [
+      "the project is deleted",
+      { deletedAt: new Date() },
+      "Only a published or archived project",
+    ],
+    ["its image is removed", { imageUrl: null }, "image just changed"],
+  ])(
+    "takes the copied object back, and creates nothing, when %s meanwhile",
+    async (_name, change, refusal) => {
+      const owner = await makeUser();
+      const source = await makeProject({ proposerId: owner.id });
+      await giveImage(source.id);
+      const storage = getObjectStorage();
+      const copyObject = vi.spyOn(storage, "copy");
+      copyObject.mockImplementationOnce(async (from, to) => {
+        await storage.put(to, Buffer.from(from), "image/webp");
+        await db.update(projects).set(change).where(eq(projects.id, source.id));
+      });
 
-    await expect(duplicateProjectAs(owner, { id: source.id })).rejects.toThrow(
-      "Only a published or archived project"
-    );
-    await settleBackgroundDeletes();
-    const [, copied] = copyObject.mock.calls[0];
-    expect(await objectExists(copied)).toBe(false);
-    expect(await db.select().from(projects)).toHaveLength(1);
-  });
+      await expect(
+        duplicateProjectAs(owner, { id: source.id })
+      ).rejects.toThrow(refusal);
+      await settleBackgroundDeletes();
+      const [, copied] = copyObject.mock.calls[0];
+      expect(await objectExists(copied)).toBe(false);
+      expect(await db.select().from(projects)).toHaveLength(1);
+    }
+  );
 });
 
 describe("whose draft it is", () => {
@@ -684,6 +715,32 @@ describe("what the project page says about reruns", () => {
 });
 
 describe("racing another write", () => {
+  it("waits out a proposer closing their account, without a deadlock", async () => {
+    const admin = await makeUser("admin");
+    const proposer = await makeUser();
+    const source = await makeProject({ proposerId: proposer.id });
+
+    let copying: Promise<{ id: string }> | undefined;
+    // `deleteAccountAs`'s order: the account, then its projects.
+    await db.transaction(async (tx) => {
+      await tx
+        .update(user)
+        .set({ deletedAt: new Date(), email: `closed-${proposer.id}@x.com` })
+        .where(eq(user.id, proposer.id));
+      copying = duplicateProjectAs(admin, { id: source.id }, { send: quiet });
+      // Handled at once, so a refusal does not go unobserved while this waits.
+      copying.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await tx
+        .update(projects)
+        .set({ proposerEmail: null })
+        .where(eq(projects.proposerId, proposer.id));
+    });
+    const { id } = (await copying) as { id: string };
+    expect((await rowOf(id)).proposerId).toBeNull();
+    expect(quiet).not.toHaveBeenCalled();
+  });
+
   it("leaves out a category deleted at the same moment", async () => {
     const admin = await makeUser("admin");
     const source = await makeProject();

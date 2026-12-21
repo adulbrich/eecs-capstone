@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { isClosedAccountAddress } from "#/lib/email-address";
 import { errorMessage } from "#/lib/error-message";
 import { STAFF_PANEL_AUDIENCE_HINT } from "#/lib/private-notes";
 import type { RerunProject } from "#/lib/project-reruns";
@@ -111,6 +112,42 @@ function dialogDescription(pending: PendingTransition | null): string {
   return "Add a comment to record why you made this change.";
 }
 
+/** The staff way to run a finished project again (#489). */
+function RunAgainSection({
+  copies,
+  projectId,
+  proposerAddress,
+  viewerIsOwner,
+}: {
+  copies: readonly RerunProject[];
+  projectId: string;
+  proposerAddress: string | null;
+  viewerIsOwner: boolean;
+}) {
+  // A duplicate drops a proposer who closed their account, so there is nobody
+  // to name or email.
+  const address =
+    proposerAddress && !isClosedAccountAddress(proposerAddress)
+      ? proposerAddress
+      : null;
+  return (
+    <PanelSection title="Run again">
+      <p className="text-muted-foreground text-sm">
+        Copies this project into a new draft. This one stays as it is.
+      </p>
+      <div className="mt-3">
+        <DuplicateProjectButton
+          copies={copies}
+          emailAddress={viewerIsOwner ? undefined : address}
+          projectId={projectId}
+          variant="outline"
+          viewerIsStaff
+        />
+      </div>
+    </PanelSection>
+  );
+}
+
 export function StaffProjectPanel({
   canDuplicate,
   copies,
@@ -188,11 +225,6 @@ export function StaffProjectPanel({
   // The dialog's checkbox has always keyed off "is there an address at all",
   // so it keeps reading exactly that rather than the whole record.
   const proposerAddress = proposer?.email || null;
-  // Closing an account leaves a placeholder at this domain (`account.ts`), and
-  // a duplicate drops that proposer, so there is nobody to name or email.
-  const duplicateAddress = proposerAddress?.endsWith("@invalid")
-    ? null
-    : proposerAddress;
 
   // A saved proposer has to reach the transition dialog's email checkbox
   // without a reload, and the edit log below it, so the section hands the
@@ -523,20 +555,12 @@ export function StaffProjectPanel({
       </PanelSection>
 
       {canDuplicate && (
-        <PanelSection title="Run again">
-          <p className="text-muted-foreground text-sm">
-            Copies this project into a new draft. This one stays as it is.
-          </p>
-          <div className="mt-3">
-            <DuplicateProjectButton
-              copies={copies}
-              emailAddress={viewerIsOwner ? undefined : duplicateAddress}
-              projectId={project.id}
-              variant="outline"
-              viewerIsStaff
-            />
-          </div>
-        </PanelSection>
+        <RunAgainSection
+          copies={copies}
+          projectId={project.id}
+          proposerAddress={proposerAddress}
+          viewerIsOwner={viewerIsOwner}
+        />
       )}
 
       {/* Last, as on the item page: the irreversible actions sit at the far

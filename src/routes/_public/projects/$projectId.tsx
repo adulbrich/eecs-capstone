@@ -259,6 +259,9 @@ function ProjectDetail() {
         <ProjectPrivatePanel
           canEdit={canEdit}
           history={history}
+          // Keyed for the reason the staff panel below is: a comment typed on
+          // one project must not be there to post on the next (#489).
+          key={project.id}
           notes={project.notes}
           projectId={project.id}
           reruns={reruns}

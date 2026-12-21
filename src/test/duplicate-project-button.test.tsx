@@ -142,6 +142,22 @@ describe("DuplicateProjectButton", () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
   });
 
+  it("does not pull back someone who left while it was working", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    duplicateProject.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    openDialog();
+    fireEvent.click(confirmButton());
+    cleanup();
+    answer({ id: COPY_ID, imageFailed: false });
+    await waitFor(() => expect(clearCache).toHaveBeenCalledTimes(1));
+    expect(toast.success).toHaveBeenCalledWith("Draft created.");
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it("says so when the image could not be copied", async () => {
     duplicateProject.mockResolvedValue({ id: COPY_ID, imageFailed: true });
     openDialog();

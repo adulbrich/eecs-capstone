@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { normalizeEmailAddress } from "../email-address";
+import {
+  closedAccountAddress,
+  isClosedAccountAddress,
+  normalizeEmailAddress,
+} from "../email-address";
 
 describe("normalizeEmailAddress", () => {
   it("lowercases and trims", () => {
@@ -30,5 +34,14 @@ describe("normalizeEmailAddress", () => {
     expect(normalizeEmailAddress("Sam+Capstone@Oregonstate.edu")).toBe(
       "sam+capstone@oregonstate.edu"
     );
+  });
+});
+
+describe("the address a closed account is left with", () => {
+  it("is recognized, and a real one is not", () => {
+    const closed = closedAccountAddress("u1");
+    expect(closed).toBe("deleted-u1@invalid");
+    expect(isClosedAccountAddress(closed)).toBe(true);
+    expect(isClosedAccountAddress("invalid@oregonstate.edu")).toBe(false);
   });
 });

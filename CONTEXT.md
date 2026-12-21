@@ -427,10 +427,10 @@ _Avoid_: edit digest, change summary, edit alert
 
 **Notification**:
 An in-app message to one user, rendered by the bell. Projects notify the proposer of
-transitions, deletions, comments and reassignment; inventory notifies requesters and
-holders. Some events also go by email, to the same person or to the staff inbox; the
-table in PRD section 13 says which, and every email is mandatory for its recipient
-(ADR-0019). An email is not a notification: the word here means the bell row.
+transitions, deletions, comments, reassignment and a duplicate staff made; inventory
+notifies requesters and holders. Some events also go by email, to the same person or
+to the staff inbox; the table in PRD section 13 says which, and every email is
+mandatory for its recipient (ADR-0019). An email is not a notification: the word here means the bell row.
 _Avoid_: alert, push, email (for an in-app row), message
 
 ## Inventory

@@ -38,3 +38,19 @@ export function normalizeEmailAddress(
   const normalized = value?.trim().toLowerCase();
   return normalized || null;
 }
+
+/**
+ * RFC 2606 reserves `.invalid`, so an address here is unique, undeliverable
+ * and never anyone's real one.
+ */
+const CLOSED_ACCOUNT_SUFFIX = "@invalid";
+
+/** What `user.email` becomes when its owner deletes their account. */
+export function closedAccountAddress(userId: string): string {
+  return `deleted-${userId}${CLOSED_ACCOUNT_SUFFIX}`;
+}
+
+/** Whether an address is one `closedAccountAddress` made. */
+export function isClosedAccountAddress(address: string): boolean {
+  return address.endsWith(CLOSED_ACCOUNT_SUFFIX);
+}

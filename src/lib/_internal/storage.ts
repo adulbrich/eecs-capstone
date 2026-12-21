@@ -236,8 +236,8 @@ export async function copyOwnedObject(
     return newKey;
   } catch (e) {
     console.warn(`Failed to copy object ${key}: ${redactQueryError(e)}`);
-    // A copy that timed out here may still finish in S3. Nothing will point
-    // at it, so it goes too, best effort.
+    // A copy that timed out here may have finished in S3, with nothing to
+    // point at it. One that finishes after this delete is an orphan.
     deleteOwnedObjectInBackground(newKey, to);
     return null;
   }

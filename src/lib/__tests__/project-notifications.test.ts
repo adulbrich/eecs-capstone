@@ -1,4 +1,6 @@
+import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
+import { trickyText } from "#/test/shared/arbitraries";
 import {
   batchStatusChangeNotifications,
   commentNotifications,
@@ -361,4 +363,47 @@ describe("batchStatusChangeNotifications", () => {
     );
     expect(row.message).toBe("Status changed to archived.");
   });
+});
+
+const ACTOR = "u-actor";
+// Three proposers besides the actor, so a batch usually holds both one with a
+// single project and one with several.
+const generatedBatch = fc.uniqueArray(
+  fc.record({
+    id: fc.uuid(),
+    proposerId: fc.constantFrom(null, ACTOR, "u-a", "u-b", "u-c"),
+    title: trickyText({ maxLength: 12 }),
+  }),
+  { maxLength: 7, selector: (row) => row.id }
+);
+
+describe("batchStatusChangeNotifications, on generated batches", () => {
+  test.prop([generatedBatch, fc.constantFrom("archived", "published")])(
+    "tells each proposer once, by title for one project and by count for more",
+    (batch, status) => {
+      const offer =
+        status === "archived"
+          ? ". To run one again, duplicate it as a draft."
+          : "";
+      const told = batch.filter((row) => row.proposerId !== ACTOR);
+      const expected = new Map(
+        told.flatMap(({ proposerId }) => {
+          if (!proposerId) {
+            return [];
+          }
+          const theirs = told.filter((row) => row.proposerId === proposerId);
+          const title =
+            theirs.length === 1
+              ? statusChangeNotification(theirs[0], status, ACTOR)?.title
+              : `${theirs.length} of your projects were ${status}${offer}`;
+          return [[proposerId, title] as const];
+        })
+      );
+      const rows = batchStatusChangeNotifications(batch, status, ACTOR);
+      expect(rows).toHaveLength(expected.size);
+      expect(new Map(rows.map((row) => [row.userId, row.title]))).toEqual(
+        expected
+      );
+    }
+  );
 });

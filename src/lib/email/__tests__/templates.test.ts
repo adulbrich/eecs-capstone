@@ -2,6 +2,9 @@ import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 import {
   isWellFormed,
+  strayBrackets,
+  tagBreakingText,
+  tagsIn,
   trickyText,
   trickyTextAcross,
 } from "#/test/shared/arbitraries";
@@ -997,3 +1000,24 @@ describe.each(PROSED)(
     }
   }
 );
+
+/** `hostileText` never holds a `<`, so these fields bring tags of their own. */
+const taggedText = tagBreakingText(
+  ["<p>", "</p>", "</a>", '<a href="https://x.example">'],
+  { maxLength: 16 }
+);
+const taggedFields = fc.record({
+  email: fc.oneof(fc.constant(null), taggedText),
+  line: taggedText,
+  name: fc.oneof(fc.constant(null), taggedText),
+  title: taggedText,
+});
+
+describe.each(QUOTING)("the %s html, on generated fields", (_name, render) => {
+  test.prop([taggedFields])("gains no tag and no bracket from a field", (f) => {
+    const { html } = render(f);
+    const plain = render({ email: "a", line: "a", name: "a", title: "a" });
+    expect(tagsIn(html)).toEqual(tagsIn(plain.html));
+    expect(strayBrackets(html)).toBe(0);
+  });
+});

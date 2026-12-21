@@ -209,7 +209,7 @@ export async function createProjectAs(
 /**
  * Refuses a duplicate `canDuplicateProject` does not allow. Someone who may
  * see the project's private side was offered the button by a page that has
- * gone stale, so they are told why; anyone else learns nothing.
+ * gone stale, so they are told why; anyone else gets the usual refusal.
  */
 function assertCanDuplicate(
   project: typeof projects.$inferSelect,
@@ -229,7 +229,7 @@ function assertCanDuplicate(
  * The proposer a duplicate starts with: the original's, whoever duplicates.
  * Nobody when that account has been closed, since the row survives closing
  * scrubbed (ADR-0008) and a link to it would own a draft no one can open.
- * Locked for key share, which waits out a closing still in flight.
+ * `writeDuplicate` holds the account's row by now.
  */
 async function proposerForDuplicate(
   tx: Tx,
@@ -249,8 +249,10 @@ async function proposerForDuplicate(
     : { proposerEmail, proposerId };
 }
 
-/** Whose image the copy carries, minted before the transaction opens. */
+/** What is settled before the transaction opens. */
 interface DuplicateTarget {
+  /** The original's image as it was when it was copied. */
+  copiedFrom: string | null;
   id: string;
   imageUrl: string | null;
 }
@@ -268,10 +270,13 @@ interface DuplicateTarget {
  * their defaults. No edit log row: a copy's log starts empty, so staff read
  * there what changed since the original.
  *
- * The source row is locked and checked again, since it was read before the
- * image was copied. Its lock comes before any category's, the order
- * `project-category-lock.ts` keeps, and a category or program deleted at the
- * same moment is left out rather than failing the copy.
+ * The source row is locked and checked again, its image too, since it was
+ * read before the image was copied. Two lock orders meet here. The proposer's
+ * account comes before the project, as in `deleteAccountAs`: the other way
+ * round, closing an account and duplicating its project deadlock. The project
+ * comes before any category, the order `project-category-lock.ts` keeps. A
+ * category or program deleted at the same moment is left out rather than
+ * failing the copy.
  */
 async function writeDuplicate(
   tx: Tx,
@@ -279,6 +284,19 @@ async function writeDuplicate(
   sourceId: string,
   target: DuplicateTarget
 ): Promise<typeof projects.$inferSelect> {
+  await tx
+    .select({ id: user.id })
+    .from(user)
+    .where(
+      eq(
+        user.id,
+        tx
+          .select({ id: projects.proposerId })
+          .from(projects)
+          .where(eq(projects.id, sourceId))
+      )
+    )
+    .for("key share");
   await lockProjectCategories(tx, sourceId);
   const [source] = await tx
     .select()
@@ -288,6 +306,9 @@ async function writeDuplicate(
     throw new Error("Project not found");
   }
   assertCanDuplicate(source, viewer);
+  if ((source.imageUrl || null) !== target.copiedFrom) {
+    throw new Error("The project's image just changed. Try again.");
+  }
 
   const [copy] = await tx
     .insert(projects)
@@ -386,9 +407,10 @@ export async function duplicateProjectAs(
   const { copyOwnedObject, deleteOwnedObjectInBackground, projectImageKeys } =
     await import("#/lib/_internal/storage");
   const id = randomUUID();
-  const imageUrl = source.imageUrl
+  const copiedFrom = source.imageUrl || null;
+  const imageUrl = copiedFrom
     ? await copyOwnedObject(
-        source.imageUrl,
+        copiedFrom,
         projectImageKeys(source.id),
         projectImageKeys(id)
       )
@@ -397,7 +419,7 @@ export async function duplicateProjectAs(
   let copy: typeof projects.$inferSelect;
   try {
     copy = await db.transaction((tx) =>
-      writeDuplicate(tx, viewer, source.id, { id, imageUrl })
+      writeDuplicate(tx, viewer, source.id, { copiedFrom, id, imageUrl })
     );
   } catch (error) {
     deleteOwnedObjectInBackground(imageUrl, projectImageKeys(id));
@@ -420,7 +442,7 @@ export async function duplicateProjectAs(
       opts?.send
     );
   }
-  return { id: copy.id, imageFailed: !!source.imageUrl && !imageUrl };
+  return { id: copy.id, imageFailed: !!copiedFrom && !imageUrl };
 }
 
 export async function duplicateProjectForCurrentUser(data: {
@@ -561,7 +583,7 @@ export async function updateProjectAs(
 }
 
 /**
- * The only writer of `proposerEmail` and `proposerId` after create (#322),
+ * The only writer, after create, of `proposerEmail` and `proposerId` (#322),
  * and of `studentProposed`, which says who proposed the project and so
  * belongs with the link rather than with mentorship (#336).
  *
@@ -759,7 +781,8 @@ async function programLabelsFor(
 }
 
 /**
- * The only writer of `project_programs` (#450, #462), and staff only.
+ * The only writer of `project_programs` (#450, #462), and staff only, beside
+ * a duplicate, which starts with the programs staff gave its original (#489).
  * Placing a project in a program is a staff judgement about how the course
  * runs, not a fact the proposer reports, which is the same line #322 drew
  * for the proposer and the categories; ADR-0026 records the trade and
