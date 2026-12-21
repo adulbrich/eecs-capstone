@@ -30,12 +30,7 @@ export interface FilterProgram {
 }
 
 export type ProjectsOrder =
-  | "relevance"
-  | "newest"
-  | "oldest"
-  | "title"
-  | "updated"
-  | "recommended";
+  "relevance" | "newest" | "oldest" | "title" | "updated" | "recommended";
 
 /**
  * The listing's one ordering control, in the order the select offers them.

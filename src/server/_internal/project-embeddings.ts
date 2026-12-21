@@ -43,20 +43,13 @@ import type { ProjectStatus } from "#/lib/vocabularies";
 import { recordAiRefresh } from "./project-ai-refreshes";
 
 export type RefreshOutcome =
-  | "skipped"
-  | "unchanged"
-  | "updated"
-  | "superseded"
-  | "cleared"
-  | "failed";
+  "skipped" | "unchanged" | "updated" | "superseded" | "cleared" | "failed";
 
 /** `cleared` is the interests writer's alone. */
 export type ProjectRefreshOutcome = Exclude<RefreshOutcome, "cleared">;
 
 type GuardedColumn =
-  | keyof EmbeddableProject
-  | keyof SocialSummarySourceProject
-  | "socialSummary";
+  keyof EmbeddableProject | keyof SocialSummarySourceProject | "socialSummary";
 
 /**
  * A WHERE clause that holds only while the row still reads what a refresh

@@ -19,12 +19,7 @@ import {
 const MODEL_ID = buildSocialSummaryConfig().modelId;
 
 export type SocialSummaryOutcome =
-  | "skipped"
-  | "manual"
-  | "unchanged"
-  | "updated"
-  | "superseded"
-  | "failed";
+  "skipped" | "manual" | "unchanged" | "updated" | "superseded" | "failed";
 
 /**
  * Every field `buildSocialSummarySource` reads, plus the summary itself, so a

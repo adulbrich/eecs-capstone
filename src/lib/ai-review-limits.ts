@@ -44,10 +44,7 @@ export type ReviewOutcome = "ok" | "truncated" | "failed";
 export type AiFeature = LimitedAiFeature | "rubric-test";
 
 export type LimitedAiFeature =
-  | "review"
-  | "scope"
-  | "social-summary"
-  | "categories";
+  "review" | "scope" | "social-summary" | "categories";
 
 export const AI_FEATURE_NOUN: Record<AiFeature, string> = {
   review: "AI reviews",

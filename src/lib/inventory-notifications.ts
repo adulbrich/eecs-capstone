@@ -285,10 +285,7 @@ function previousHolder(prev: TransitionSubject): NoticeRecipient {
 
 /** The four things a custom line can tell its requester. */
 export type CustomLineEvent =
-  | "fulfilled"
-  | "rejected"
-  | "sourcing"
-  | "sourcing_note";
+  "fulfilled" | "rejected" | "sourcing" | "sourcing_note";
 
 export interface CustomLineNotice {
   /** The items a fulfillment linked, in the order they were linked. */

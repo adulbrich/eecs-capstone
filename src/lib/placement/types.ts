@@ -112,8 +112,7 @@ export interface Placement {
 }
 
 export type UnplacedReason =
-  | "no_eligible_project"
-  | "pinned_to_dropped_project";
+  "no_eligible_project" | "pinned_to_dropped_project";
 
 export interface Unplaced {
   email: string;
