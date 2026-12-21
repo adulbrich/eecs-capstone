@@ -440,11 +440,11 @@ export const ACCESS_CONTRACT: Record<string, AccessDeclaration> = {
   },
   "server/projects.ts:updateProjectPrograms": {
     level: "staff",
-    note: "The only writer of project_programs (#450, #462, ADR-0026, ADR-0028) beside duplicateProject, which copies the original's. The key never entered ProjectInput, so updateProject cannot reach it and a proposer has no endpoint that moves their own project between programs; createProject writes no join rows, so every project arrives unplaced.",
+    note: "The only writer of project_programs (#450, #462, ADR-0026, ADR-0028) beside duplicateProject, which copies the original's. The key never entered ProjectInput, so updateProject cannot reach it and a proposer has no endpoint that moves their own project between programs; createProject writes no join rows, so a project made from the form arrives unplaced.",
   },
   "server/projects.ts:updateProjectProposer": {
     level: "staff",
-    note: "The only writer of proposerEmail and proposerId after create, and of studentProposed since #336. None of the keys is on ProjectInput, so updateProject cannot reach them; proposerId is derived from the address here, never taken from the client (ADR-0007).",
+    note: "The only writer, after create or duplicate, of proposerEmail and proposerId, and of studentProposed since #336. None of the keys is on ProjectInput, so updateProject cannot reach them; proposerId is derived from the address here, never taken from the client (ADR-0007).",
   },
 
   "server/search.ts:listProjectFilterOptions": {

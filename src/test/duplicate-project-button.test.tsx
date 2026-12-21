@@ -6,14 +6,24 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
-const { clearCache, duplicateProject, navigate, toast } = vi.hoisted(() => ({
-  clearCache: vi.fn(),
-  duplicateProject: vi.fn(),
-  navigate: vi.fn(() => Promise.resolve()),
-  toast: { success: vi.fn(), warning: vi.fn() },
-}));
+const { clearCache, duplicateProject, latestLocation, navigate, toast } =
+  vi.hoisted(() => ({
+    clearCache: vi.fn(),
+    duplicateProject: vi.fn(),
+    latestLocation: { pathname: "" },
+    navigate: vi.fn(() => Promise.resolve()),
+    toast: { success: vi.fn(), warning: vi.fn() },
+  }));
 vi.mock("#/server/projects", () => ({ duplicateProject }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("@tanstack/react-router", () => ({
@@ -24,7 +34,7 @@ vi.mock("@tanstack/react-router", () => ({
     children: React.ReactNode;
     params: { projectId: string };
   }) => <a href={`/projects/${params.projectId}`}>{children}</a>,
-  useRouter: () => ({ clearCache, navigate }),
+  useRouter: () => ({ clearCache, latestLocation, navigate }),
 }));
 
 import { DuplicateProjectButton } from "#/components/duplicate-project-button";
@@ -44,6 +54,10 @@ const COPY: RerunProject = {
 beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn();
   Element.prototype.hasPointerCapture = vi.fn();
+});
+
+beforeEach(() => {
+  latestLocation.pathname = `/projects/${ID}`;
 });
 
 afterEach(() => {
@@ -151,7 +165,8 @@ describe("DuplicateProjectButton", () => {
     );
     openDialog();
     fireEvent.click(confirmButton());
-    cleanup();
+    // The next page is still loading, so this one is still mounted.
+    latestLocation.pathname = "/projects";
     answer({ id: COPY_ID, imageFailed: false });
     await waitFor(() => expect(clearCache).toHaveBeenCalledTimes(1));
     expect(toast.success).toHaveBeenCalledWith("Draft created.");

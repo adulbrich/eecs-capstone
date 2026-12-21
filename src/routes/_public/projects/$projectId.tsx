@@ -260,8 +260,10 @@ function ProjectDetail() {
           canEdit={canEdit}
           history={history}
           // Keyed for the reason the staff panel below is: a comment typed on
-          // one project must not be there to post on the next (#489).
-          key={project.id}
+          // one project must not be there to post on the next (#489). Prefixed
+          // because the two are siblings: with one key for both, React would
+          // keep this panel on the page beside the next project's.
+          key={`private-${project.id}`}
           notes={project.notes}
           projectId={project.id}
           reruns={reruns}

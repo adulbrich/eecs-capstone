@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { FilePlus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { clearProjectPageCache } from "#/lib/project-page-cache";
 import type { RerunProject } from "#/lib/project-reruns";
@@ -53,15 +53,6 @@ export function DuplicateProjectButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [sendEmail, setSendEmail] = useState(true);
-  // Back, or a link to an existing copy, still works while the write is in
-  // flight. Someone who left is not pulled away from what they opened.
-  const mounted = useRef<boolean>(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   // A second click in the same tick would create a second draft;
   // `use-action.ts` says why the hook's ref is what stops it (#443).
   const { busy, error, run, setError } = useAction({
@@ -81,6 +72,10 @@ export function DuplicateProjectButton({
   }
 
   function onConfirm() {
+    // Back, or a link to an existing copy, still works while the write is in
+    // flight, and someone who left is not pulled away from what they opened.
+    // The router's path, since this stays mounted until the next page loads.
+    const startedOn = router.latestLocation.pathname;
     void run(async () => {
       const { id, imageFailed } = await duplicateProject({
         data: { id: projectId, sendEmail },
@@ -92,7 +87,7 @@ export function DuplicateProjectButton({
       } else {
         toast.success("Draft created.");
       }
-      if (mounted.current) {
+      if (router.latestLocation.pathname === startedOn) {
         await router.navigate({
           params: { projectId: id },
           to: viewerIsStaff

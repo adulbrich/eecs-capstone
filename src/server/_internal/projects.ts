@@ -229,7 +229,8 @@ function assertCanDuplicate(
  * The proposer a duplicate starts with: the original's, whoever duplicates.
  * Nobody when that account has been closed, since the row survives closing
  * scrubbed (ADR-0008) and a link to it would own a draft no one can open.
- * `writeDuplicate` holds the account's row by now.
+ * `writeDuplicate` already holds this row, unless staff reassigned the
+ * project just before it was locked.
  */
 async function proposerForDuplicate(
   tx: Tx,
@@ -790,8 +791,8 @@ async function programLabelsFor(
  *
  * Not part of `updateProjectAs`: the key never entered `ProjectInput`, so
  * the shared form cannot carry it and a proposer has no endpoint that moves
- * their own project. A new project arrives with no rows here at all, and the
- * panel is where it gets placed.
+ * their own project. A project made from the form arrives with no rows here
+ * at all, and the panel is where it gets placed.
  *
  * Delete then insert inside the transaction, the shape
  * `setProjectCategoriesAs` uses. Unlike that one this keeps its edit-log
