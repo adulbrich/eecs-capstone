@@ -56,7 +56,7 @@ export function DuplicateProjectButton({
   // Back, or a link to an existing copy, still works while the write is in
   // flight, and someone who left is not pulled away from what they opened.
   // The path and not the mount, since this stays on screen until the next
-  // page has loaded. Both parents key this by project.
+  // page has loaded. The project page remounts this for each project.
   const [mountedOn] = useState(() => router.latestLocation.pathname);
   // A second click in the same tick would create a second draft;
   // `use-action.ts` says why the hook's ref is what stops it (#443).
@@ -64,9 +64,9 @@ export function DuplicateProjectButton({
     fallback: "Could not duplicate the project",
   });
 
-  // Every way out comes through here, Cancel included, so a write in flight
-  // cannot be closed out from under itself (#426) and no unchecked box or old
-  // refusal is there on the next open.
+  // Every way the user opens or closes it comes through here, Cancel
+  // included, so a write in flight cannot be closed out from under itself
+  // (#426) and no unchecked box or old refusal is there on the next open.
   function onOpenChange(next: boolean) {
     if (busy) {
       return;
@@ -153,7 +153,9 @@ export function DuplicateProjectButton({
           >
             Cancel
           </Button>
-          <Button disabled={busy} onClick={onConfirm} type="button">
+          {/* `!open` covers the fade out, when the write is done and the
+              button still takes a click. */}
+          <Button disabled={busy || !open} onClick={onConfirm} type="button">
             {busy ? "Duplicating..." : "Duplicate"}
           </Button>
         </DialogFooter>

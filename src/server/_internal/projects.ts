@@ -584,9 +584,11 @@ export async function updateProjectAs(
 }
 
 /**
- * The only writer, after create, of `proposerEmail` and `proposerId` (#322),
- * and of `studentProposed`, which says who proposed the project and so
- * belongs with the link rather than with mentorship (#336).
+ * The staff edit of `proposerEmail` and `proposerId` (#322), and of
+ * `studentProposed`, which says who proposed the project and so belongs with
+ * the link rather than with mentorship (#336). On an existing project, only a
+ * claim, which sets the id, and closing an account, which clears the address,
+ * write any of the three besides this.
  *
  * Staff-only, and deliberately not part of `updateProjectAs`: the key is not
  * on `ProjectInput`, so the shared form cannot carry it and a proposer has no

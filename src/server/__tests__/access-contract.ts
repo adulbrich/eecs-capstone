@@ -444,7 +444,7 @@ export const ACCESS_CONTRACT: Record<string, AccessDeclaration> = {
   },
   "server/projects.ts:updateProjectProposer": {
     level: "staff",
-    note: "The only endpoint that changes proposerEmail and proposerId on an existing project, and studentProposed since #336; a claim on sign-in and closing an account also write the first two. None of the keys is on ProjectInput, so updateProject cannot reach them; proposerId is derived from the address here, never taken from the client (ADR-0007).",
+    note: "The only endpoint that changes proposerEmail and proposerId on an existing project, and studentProposed since #336. Outside it, a claim sets proposerId and closing an account clears proposerEmail. None of the keys is on ProjectInput, so updateProject cannot reach them; proposerId is derived from the address here, never taken from the client (ADR-0007).",
   },
 
   "server/search.ts:listProjectFilterOptions": {
