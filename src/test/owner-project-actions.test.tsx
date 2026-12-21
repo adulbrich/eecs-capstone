@@ -30,7 +30,11 @@ vi.mock("@tanstack/react-router", () => ({
       {children}
     </a>
   ),
-  useRouter: () => ({ clearCache: vi.fn(), navigate: vi.fn() }),
+  useRouter: () => ({
+    clearCache: vi.fn(),
+    latestLocation: { pathname: "/projects/p" },
+    navigate: vi.fn(),
+  }),
 }));
 
 import type { ProposerPrompt } from "#/components/owner-project-actions";

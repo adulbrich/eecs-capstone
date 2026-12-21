@@ -53,6 +53,11 @@ export function DuplicateProjectButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [sendEmail, setSendEmail] = useState(true);
+  // Back, or a link to an existing copy, still works while the write is in
+  // flight, and someone who left is not pulled away from what they opened.
+  // The path and not the mount, since this stays on screen until the next
+  // page has loaded. Both parents key this by project.
+  const [mountedOn] = useState(() => router.latestLocation.pathname);
   // A second click in the same tick would create a second draft;
   // `use-action.ts` says why the hook's ref is what stops it (#443).
   const { busy, error, run, setError } = useAction({
@@ -72,10 +77,6 @@ export function DuplicateProjectButton({
   }
 
   function onConfirm() {
-    // Back, or a link to an existing copy, still works while the write is in
-    // flight, and someone who left is not pulled away from what they opened.
-    // The router's path, since this stays mounted until the next page loads.
-    const startedOn = router.latestLocation.pathname;
     void run(async () => {
       const { id, imageFailed } = await duplicateProject({
         data: { id: projectId, sendEmail },
@@ -87,7 +88,10 @@ export function DuplicateProjectButton({
       } else {
         toast.success("Draft created.");
       }
-      if (router.latestLocation.pathname === startedOn) {
+      // Closed first: left open, it would offer the same duplicate again to
+      // someone still here because their next page is loading.
+      setOpen(false);
+      if (router.latestLocation.pathname === mountedOn) {
         await router.navigate({
           params: { projectId: id },
           to: viewerIsStaff

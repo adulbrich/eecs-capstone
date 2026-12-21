@@ -229,8 +229,8 @@ function assertCanDuplicate(
  * The proposer a duplicate starts with: the original's, whoever duplicates.
  * Nobody when that account has been closed, since the row survives closing
  * scrubbed (ADR-0008) and a link to it would own a draft no one can open.
- * `writeDuplicate` already holds this row, unless staff reassigned the
- * project just before it was locked.
+ * `writeDuplicate` already holds this row, unless a reassign or a claim
+ * linked the account just before the project was locked.
  */
 async function proposerForDuplicate(
   tx: Tx,

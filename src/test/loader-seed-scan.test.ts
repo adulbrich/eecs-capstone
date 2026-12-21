@@ -204,6 +204,13 @@ const CENSUS = new Map<string, { class: SeedClass; why: string }>([
     },
   ],
   [
+    "src/components/duplicate-project-button.tsx: useState(() => router.latestLocation.pathname)",
+    {
+      class: "D",
+      why: "the pathname the button mounted on, to tell whether the user has left; the router's location, not loader data",
+    },
+  ],
+  [
     "src/lib/use-search-draft.ts: useState(pathname)",
     {
       class: "D",

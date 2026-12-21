@@ -30,7 +30,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   }: { children: React.ReactNode } & Record<string, unknown>) => (
     <a {...rest}>{children}</a>
   ),
-  useRouter: () => ({ clearCache: vi.fn(), navigate: vi.fn() }),
+  useRouter: () => ({
+    clearCache: vi.fn(),
+    latestLocation: { pathname: "/projects/p" },
+    navigate: vi.fn(),
+  }),
 }));
 
 const {

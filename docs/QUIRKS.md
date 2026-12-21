@@ -110,7 +110,7 @@ A search-driven loader needs `loaderDeps` to re-run. A `q` field is `searchParam
 
 ### A route component is reused across a param change; key any child that holds a draft
 
-Navigating from `/projects/A` to `/projects/B` re-renders the same component instance, and nothing remounts unless the route sets `remountDeps`. A child holding a draft in `useState` keeps A's draft while B loads, and a Save posts it onto B. Key the outermost child that holds a draft, as `$projectId.tsx` keys `StaffProjectPanel` on `project.id` (`staff-project-panel.test.tsx` pins it), rather than setting `remountDeps`, which also discards state the page should keep.
+Navigating from `/projects/A` to `/projects/B` re-renders the same component instance, and nothing remounts unless the route sets `remountDeps`. A child holding a draft in `useState` keeps A's draft while B loads, and a Save posts it onto B. Key the outermost child that holds a draft, as `$projectId.tsx` keys its two panels on `project.id` (`project-page-panels.test.tsx` pins it), rather than setting `remountDeps`, which also discards state the page should keep. Siblings need distinct keys, hence the `private-` prefix there: with one key for both, React leaves the first on the page for good.
 
 ### The router blocks on a stale reload, and a `useState` seeded from loader data depends on it
 

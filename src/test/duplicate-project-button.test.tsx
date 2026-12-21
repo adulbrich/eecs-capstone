@@ -156,7 +156,11 @@ describe("DuplicateProjectButton", () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
   });
 
-  it("does not pull back someone who left while it was working", async () => {
+  // The next page is still loading in both, so this one is still mounted.
+  it.each([
+    ["before confirming", true],
+    ["while it was working", false],
+  ])("does not pull back someone who left %s", async (_name, leftFirst) => {
     let answer: (value: unknown) => void = () => undefined;
     duplicateProject.mockReturnValue(
       new Promise((resolve) => {
@@ -164,13 +168,17 @@ describe("DuplicateProjectButton", () => {
       })
     );
     openDialog();
+    if (leftFirst) {
+      latestLocation.pathname = "/projects";
+    }
     fireEvent.click(confirmButton());
-    // The next page is still loading, so this one is still mounted.
     latestLocation.pathname = "/projects";
     answer({ id: COPY_ID, imageFailed: false });
     await waitFor(() => expect(clearCache).toHaveBeenCalledTimes(1));
     expect(toast.success).toHaveBeenCalledWith("Draft created.");
     expect(navigate).not.toHaveBeenCalled();
+    // Left open, the dialog would offer a second draft.
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says so when the image could not be copied", async () => {
