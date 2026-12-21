@@ -755,7 +755,11 @@ describe("CommentThread reply form under any interleaving", () => {
       } finally {
         cleanup();
       }
-    }
+    },
+    // A hundred runs take under a second alone and took 8 s beside other
+    // suites, past the default 5 s. A property past its limit keeps running,
+    // and its `cleanup` unmounts whatever the tests after it rendered.
+    30_000
   );
 });
 
