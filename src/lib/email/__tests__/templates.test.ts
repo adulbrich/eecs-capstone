@@ -17,6 +17,7 @@ import {
   projectChangesRequestedEmail,
   projectCommentEmail,
   projectDeletedEmail,
+  projectDuplicatedEmail,
   projectReassignedEmail,
   projectReturnedToDraftEmail,
   projectSubmittedEmail,
@@ -365,6 +366,10 @@ describe("a title or a name on one line", () => {
     [
       "projectReassignedEmail",
       (title) => projectReassignedEmail({ title, url }),
+    ],
+    [
+      "projectDuplicatedEmail",
+      (title) => projectDuplicatedEmail({ title, url }),
     ],
     ["mentorNamedEmail", (title) => mentorNamedEmail({ title, url })],
     ["projectDeletedEmail", (title) => projectDeletedEmail({ title })],
@@ -848,6 +853,10 @@ const QUOTING: [string, (f: Fields) => RenderedEmail][] = [
   [
     "projectReassignedEmail",
     (f) => projectReassignedEmail({ title: f.title, url: propertyUrl }),
+  ],
+  [
+    "projectDuplicatedEmail",
+    (f) => projectDuplicatedEmail({ title: f.title, url: propertyUrl }),
   ],
   [
     "mentorNamedEmail",

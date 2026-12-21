@@ -354,6 +354,24 @@ export function projectReassignedEmail(input: {
   };
 }
 
+/** Staff duplicated the recipient's project into a new draft (#489). */
+export function projectDuplicatedEmail(input: {
+  title: string;
+  url: string;
+}): RenderedEmail {
+  const title = oneLine(input.title);
+  return {
+    subject: `Your project has a new draft: ${title}`,
+    ...layout(
+      [
+        `Staff duplicated your project "${title}" as a new draft, so it can run again. The original stays as it is.`,
+        "Update what the previous team finished and what is left, then submit the draft for review.",
+      ],
+      { label: "View the draft", url: input.url }
+    ),
+  };
+}
+
 /**
  * Staff named this address as the project's mentor. No account is needed to
  * receive it; the catalog shows the mentor's name once one exists.

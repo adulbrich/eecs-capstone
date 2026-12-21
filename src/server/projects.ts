@@ -155,6 +155,20 @@ export const createProject = createServerFn({ method: "POST" })
     return createProjectForCurrentUser(data);
   });
 
+const duplicateProjectSchema = z.object({
+  id: z.string().uuid(),
+  ...SEND_EMAIL_FIELD,
+});
+
+export const duplicateProject = createServerFn({ method: "POST" })
+  .validator((data: unknown) => duplicateProjectSchema.parse(data))
+  .handler(async ({ data }) => {
+    const { duplicateProjectForCurrentUser } = await import(
+      "./_internal/projects"
+    );
+    return duplicateProjectForCurrentUser(data);
+  });
+
 export const updateProject = createServerFn({ method: "POST" })
   .validator((data: unknown) => updateProjectSchema.parse(data))
   .handler(async ({ data }) => {

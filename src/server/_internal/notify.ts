@@ -8,6 +8,7 @@ import type {
 import {
   batchStatusChangeNotifications,
   commentNotifications,
+  projectDuplicatedNotification,
   proposerReassignedNotification,
   softDeleteNotification,
   statusChangeNotification,
@@ -66,6 +67,17 @@ export async function recordProposerReassignedNotification(
   actorId: string
 ): Promise<void> {
   const row = proposerReassignedNotification(project, actorId);
+  if (row) {
+    await tx.insert(notifications).values(row);
+  }
+}
+
+export async function recordProjectDuplicatedNotification(
+  tx: Tx,
+  copy: NotifiableProject,
+  actorId: string
+): Promise<void> {
+  const row = projectDuplicatedNotification(copy, actorId);
   if (row) {
     await tx.insert(notifications).values(row);
   }

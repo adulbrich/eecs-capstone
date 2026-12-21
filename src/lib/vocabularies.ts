@@ -84,8 +84,9 @@ export type InventoryCustomLineStatus =
  * not classify and nothing refused (#288). `proposer_reassigned` and
  * `projects_claimed` are listed ahead of the two events the second half of
  * #288 gives a row, so the enum is created once rather than altered in a
- * second migration. Grouped by domain, project then inventory; nothing
- * displays this list, so no reader's order competes.
+ * second migration. `project_duplicated` is the first added by one (#489).
+ * Grouped by domain, project then inventory; nothing displays this list, so no
+ * reader's order competes.
  */
 export const NOTIFICATION_TYPES = [
   "status_change",
@@ -93,6 +94,7 @@ export const NOTIFICATION_TYPES = [
   "comment",
   "proposer_reassigned",
   "projects_claimed",
+  "project_duplicated",
   "inventory_request_approved",
   "inventory_request_rejected",
   "inventory_item_checked_out",

@@ -1,5 +1,6 @@
 import {
   createFileRoute,
+  Link,
   notFound,
   redirect,
   useNavigate,
@@ -10,6 +11,7 @@ import { toast } from "sonner";
 import { ProjectForm } from "#/components/project-form";
 import { isUuid } from "#/lib/is-uuid";
 import { pageTitle } from "#/lib/page-title";
+import { clearProjectPageCache } from "#/lib/project-page-cache";
 import { isOwedStaffEditEmail } from "#/lib/staff-edit-email";
 import { getProject } from "#/server/projects-queries";
 
@@ -40,7 +42,7 @@ export const Route = createFileRoute("/_authed/projects/$projectId/edit")({
 function EditProject() {
   const navigate = useNavigate();
   const router = useRouter();
-  const { project, viewerIsStaff } = Route.useLoaderData();
+  const { project, reruns, viewerIsStaff } = Route.useLoaderData();
   if (!project) {
     return null;
   }
@@ -48,6 +50,32 @@ function EditProject() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 md:p-8">
       <h1 className="text-2xl font-semibold">Edit project</h1>
+      {/* A copy opens full of last time's text, so the page says what has to
+          change before it is submitted (#489). */}
+      {project.status === "draft" && reruns?.isCopy && (
+        <p
+          className="bg-secondary mt-4 rounded-md border px-3 py-2.5 text-sm"
+          role="note"
+        >
+          This draft is a copy of last time's project. Update what the previous
+          team finished and what is left before you submit it.
+          {reruns.original && (
+            <>
+              {" "}
+              <Link
+                className="text-brand-dark underline"
+                params={{ projectId: reruns.original.id }}
+                // A new tab, so reading it does not drop what is typed here.
+                target="_blank"
+                to="/projects/$projectId"
+              >
+                Open the original project
+              </Link>
+              .
+            </>
+          )}
+        </p>
+      )}
       {/* The save has a side effect the proposer cannot see (#839), so the
           page says so, by the same rule the save applies. */}
       {isOwedStaffEditEmail(project.status, viewerIsStaff) && (
@@ -95,16 +123,9 @@ function EditProject() {
           }}
           onSaved={() => {
             toast.success("Project saved.");
-            // The project page keeps a hover preload for five minutes
-            // (#762), so a preload from before this save, say from the
-            // card on My Projects, would otherwise be what the navigate
-            // shows. The route id test matters: the pathless `/_public`
-            // layout's match carries `projectId` too.
-            router.clearCache({
-              filter: (match) =>
-                match.routeId === "/_public/projects/$projectId" &&
-                match.params.projectId === projectId,
-            });
+            // A preload from before this save, say from the card on My
+            // Projects, would otherwise be what the navigate shows.
+            clearProjectPageCache(router, projectId);
             navigate({ to: "/projects/$projectId", params: { projectId } });
           }}
           projectId={projectId}

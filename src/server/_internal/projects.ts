@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "#/db";
 import {
   programs,
+  projectCategories,
   projectEditLog,
   projectPrograms,
   projectStatusHistory,
@@ -15,7 +17,9 @@ import { diffRowFields } from "#/lib/edit-diff";
 import { normalizeEmailAddress } from "#/lib/email-address";
 import { assertNoImageKeyOnCreate } from "#/lib/image-upload-policy";
 import {
+  canDuplicateProject,
   canEditProject,
+  canSeeStatusHistory,
   canWritePrivateNotes,
   programLabel,
 } from "#/lib/project-visibility";
@@ -40,13 +44,19 @@ import type {
 import type { EmailOptions } from "./email-dispatch";
 import {
   recordBatchStatusChangeNotifications,
+  recordProjectDuplicatedNotification,
   recordProposerReassignedNotification,
   recordSoftDeleteNotification,
   recordStatusChangeNotifications,
 } from "./notify";
 import {
+  lockCategoriesToLink,
+  lockProjectCategories,
+} from "./project-category-lock";
+import {
   notifyHardDeleteByEmail,
   notifyMentorNamedByEmail,
+  notifyProjectDuplicatedByEmail,
   notifyProposerReassignedByEmail,
   notifyTransitionByEmail,
 } from "./project-emails";
@@ -194,6 +204,235 @@ export async function createProjectAs(
     })
     .returning();
   return { id: created.id };
+}
+
+/**
+ * Refuses a duplicate `canDuplicateProject` does not allow. Someone who may
+ * see the project's private side was offered the button by a page that has
+ * gone stale, so they are told why; anyone else learns nothing.
+ */
+function assertCanDuplicate(
+  project: typeof projects.$inferSelect,
+  viewer: AuthUser
+): void {
+  if (canDuplicateProject(project, viewer)) {
+    return;
+  }
+  throw new Error(
+    canSeeStatusHistory(project, viewer)
+      ? "Only a published or archived project can be duplicated."
+      : "Forbidden"
+  );
+}
+
+/**
+ * The proposer a duplicate starts with: the original's, whoever duplicates.
+ * Nobody when that account has been closed, since the row survives closing
+ * scrubbed (ADR-0008) and a link to it would own a draft no one can open.
+ * Locked for key share, which waits out a closing still in flight.
+ */
+async function proposerForDuplicate(
+  tx: Tx,
+  source: { proposerEmail: string | null; proposerId: string | null }
+): Promise<{ proposerEmail: string | null; proposerId: string | null }> {
+  const { proposerEmail, proposerId } = source;
+  if (!proposerId) {
+    return { proposerEmail, proposerId };
+  }
+  const [account] = await tx
+    .select({ deletedAt: user.deletedAt })
+    .from(user)
+    .where(eq(user.id, proposerId))
+    .for("key share");
+  return !account || account.deletedAt
+    ? { proposerEmail: null, proposerId: null }
+    : { proposerEmail, proposerId };
+}
+
+/** Whose image the copy carries, minted before the transaction opens. */
+interface DuplicateTarget {
+  id: string;
+  imageUrl: string | null;
+}
+
+/**
+ * The rows of a duplicate (#489): the project, its categories, its programs
+ * and the proposer's bell row. Copies stored values and does not go through
+ * `ProjectInput`, so an imported project over today's length limits copies
+ * whole and the form refuses it at the next save, as it would the original.
+ *
+ * Every column is named rather than spread, so a column added to `projects`
+ * starts at its default on a copy until someone decides otherwise;
+ * `project-duplicate.integration.test.ts` fails until they do. Notes, the
+ * referral answer, the timestamps and everything a model wrote are left to
+ * their defaults. No edit log row: a copy's log starts empty, so staff read
+ * there what changed since the original.
+ *
+ * The source row is locked and checked again, since it was read before the
+ * image was copied. Its lock comes before any category's, the order
+ * `project-category-lock.ts` keeps, and a category or program deleted at the
+ * same moment is left out rather than failing the copy.
+ */
+async function writeDuplicate(
+  tx: Tx,
+  viewer: AuthUser,
+  sourceId: string,
+  target: DuplicateTarget
+): Promise<typeof projects.$inferSelect> {
+  await lockProjectCategories(tx, sourceId);
+  const [source] = await tx
+    .select()
+    .from(projects)
+    .where(eq(projects.id, sourceId));
+  if (!source) {
+    throw new Error("Project not found");
+  }
+  assertCanDuplicate(source, viewer);
+
+  const [copy] = await tx
+    .insert(projects)
+    .values({
+      id: target.id,
+      duplicatedFromId: source.id,
+      title: source.title,
+      description: source.description,
+      problemStatement: source.problemStatement,
+      objectives: source.objectives,
+      minQualifications: source.minQualifications,
+      prefQualifications: source.prefQualifications,
+      url: source.url,
+      contactEmail: source.contactEmail,
+      contactName: source.contactName,
+      imageUrl: target.imageUrl,
+      requiresNdaIp: source.requiresNdaIp,
+      licenseRestrictions: source.licenseRestrictions,
+      teamsSupported: source.teamsSupported,
+      studentProposed: source.studentProposed,
+      ...(await proposerForDuplicate(tx, source)),
+      // Agreed for one run, so a new one starts without them.
+      isSponsored: false,
+      mentorEmail: null,
+      acceptingApplicants: true,
+      status: "draft",
+    })
+    .returning();
+
+  const linked = await tx
+    .select({ id: projectCategories.categoryId })
+    .from(projectCategories)
+    .where(eq(projectCategories.projectId, source.id));
+  const categoryIds = await lockCategoriesToLink(
+    tx,
+    linked.map((row) => row.id)
+  );
+  if (categoryIds.length > 0) {
+    await tx
+      .insert(projectCategories)
+      .values(
+        categoryIds.map((categoryId) => ({ projectId: copy.id, categoryId }))
+      );
+  }
+
+  const placed = await tx
+    .select({ id: programs.id })
+    .from(programs)
+    .where(
+      inArray(
+        programs.id,
+        tx
+          .select({ id: projectPrograms.programId })
+          .from(projectPrograms)
+          .where(eq(projectPrograms.projectId, source.id))
+      )
+    )
+    .orderBy(programs.id)
+    .for("key share");
+  if (placed.length > 0) {
+    await tx
+      .insert(projectPrograms)
+      .values(placed.map((row) => ({ projectId: copy.id, programId: row.id })));
+  }
+
+  await recordProjectDuplicatedNotification(
+    tx,
+    { id: copy.id, proposerId: copy.proposerId, title: copy.title },
+    viewer.id
+  );
+  return copy;
+}
+
+export interface DuplicateResult {
+  id: string;
+  /** The original has an image and the copy could not be given one. */
+  imageFailed: boolean;
+}
+
+/**
+ * Copies a published or archived project into a new draft, to run it again
+ * (#489, ADR-0074). The original is not written to.
+ *
+ * The image is copied first, outside the transaction, so S3 never holds the
+ * source's row lock. A copy S3 could not make leaves the draft without an
+ * image and says so; a transaction that fails takes the copied image with it.
+ */
+export async function duplicateProjectAs(
+  viewer: AuthUser,
+  data: { id: string },
+  opts?: EmailOptions
+): Promise<DuplicateResult> {
+  const source = await loadProjectOr404(data.id);
+  assertCanDuplicate(source, viewer);
+
+  const { copyOwnedObject, deleteOwnedObjectInBackground, projectImageKeys } =
+    await import("#/lib/_internal/storage");
+  const id = randomUUID();
+  const imageUrl = source.imageUrl
+    ? await copyOwnedObject(
+        source.imageUrl,
+        projectImageKeys(source.id),
+        projectImageKeys(id)
+      )
+    : null;
+
+  let copy: typeof projects.$inferSelect;
+  try {
+    copy = await db.transaction((tx) =>
+      writeDuplicate(tx, viewer, source.id, { id, imageUrl })
+    );
+  } catch (error) {
+    deleteOwnedObjectInBackground(imageUrl, projectImageKeys(id));
+    throw error;
+  }
+
+  // The skip is staff's, decided from the role as in `performTransitionAs`. A
+  // proposer duplicating their own is never emailed anyway.
+  if (isStaff(viewer) ? (opts?.sendEmail ?? true) : true) {
+    await notifyProjectDuplicatedByEmail(
+      {
+        actorId: viewer.id,
+        copy: {
+          id: copy.id,
+          proposerEmail: copy.proposerEmail,
+          proposerId: copy.proposerId,
+          title: copy.title,
+        },
+      },
+      opts?.send
+    );
+  }
+  return { id: copy.id, imageFailed: !!source.imageUrl && !imageUrl };
+}
+
+export async function duplicateProjectForCurrentUser(data: {
+  id: string;
+  sendEmail: boolean;
+}) {
+  const viewer = await requireUser();
+  return duplicateProjectAs(
+    viewer,
+    { id: data.id },
+    { sendEmail: data.sendEmail }
+  );
 }
 
 /**

@@ -112,6 +112,25 @@ export function canEditProject(
 }
 
 /**
+ * Who may duplicate a project into a new draft to run it again (#489): staff,
+ * and the proposer on their own. Only a project that has run or is running:
+ * one still in review is edited, not duplicated. The page offers the action by
+ * this rule and `duplicateProjectAs` applies it again on the locked row.
+ */
+export function canDuplicateProject(
+  project: VisibleProject,
+  viewer: Viewer
+): boolean {
+  if (project.deletedAt) {
+    return false;
+  }
+  if (!(isStaff(viewer) || isOwner(project, viewer))) {
+    return false;
+  }
+  return project.status === "published" || project.status === "archived";
+}
+
+/**
  * Private notes are the proposer's and staff's shared scratchpad: submission
  * context that should never reach the public catalog, but that the proposer who
  * wrote it must still be able to read and revise. Anyone else, signed in or

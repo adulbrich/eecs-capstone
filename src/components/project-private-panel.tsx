@@ -4,10 +4,12 @@ import {
   PRIVATE_NOTES_LABEL,
   PRIVATE_PANEL_AUDIENCE_HINT,
 } from "#/lib/private-notes";
+import type { ProjectReruns } from "#/lib/project-reruns";
 import { useSignedInUserId } from "#/lib/use-signed-in";
 import { listProjectComments } from "#/server/projects-queries";
 import { CommentThread } from "./comment-thread";
 import { Panel, PanelHeader, PanelNote, PanelSection } from "./panel";
+import { ProjectRerunsSection } from "./project-reruns";
 import { StatusTimeline } from "./status-timeline";
 import { Button } from "./ui/button";
 
@@ -70,6 +72,7 @@ export function ProjectPrivatePanel({
   history,
   notes,
   projectId,
+  reruns,
   viewerIsOwner,
   viewerIsStaff,
 }: {
@@ -77,6 +80,7 @@ export function ProjectPrivatePanel({
   history: HistoryRow[];
   notes: string | null;
   projectId: string;
+  reruns: ProjectReruns | null;
   viewerIsOwner: boolean;
   viewerIsStaff: boolean;
 }) {
@@ -110,8 +114,11 @@ export function ProjectPrivatePanel({
       />
       <PanelNote>{PRIVATE_PANEL_AUDIENCE_HINT}</PanelNote>
 
-      {/* History first, so the notes and the comments, both written to the
-          other party, sit together and read as one conversation (#615). */}
+      <ProjectRerunsSection reruns={reruns} />
+
+      {/* History before the notes and the comments, so those two, both
+          written to the other party, sit together and read as one
+          conversation (#615). */}
       <PanelSection title="Status history">
         <StatusTimeline rows={history} />
       </PanelSection>

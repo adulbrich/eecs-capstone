@@ -398,6 +398,10 @@ export const ACCESS_CONTRACT: Record<string, AccessDeclaration> = {
     level: "authenticated",
     note: "Any signed-in user may propose, and the creator is the proposer, staff included. Staff reassign afterwards through updateProjectProposer.",
   },
+  "server/projects.ts:duplicateProject": {
+    level: "owner-or-staff",
+    note: "Published and archived projects only, by canDuplicateProject. The copy keeps the original's proposer whoever asks, so staff gain no project by it; sendEmail is honoured for staff only.",
+  },
   "server/projects.ts:forceSetProjectStatus": {
     level: "staff",
     note: "Bypasses the transition rules, so it is gated on staff directly rather than through the workflow table.",

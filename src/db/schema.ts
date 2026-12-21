@@ -253,6 +253,13 @@ export const projects = pgTable(
     // party, when the proposer's account is deleted, and keeps the source.
     referralSource: text("referral_source"),
     referralDetail: text("referral_detail"),
+    // The project this one was duplicated from (#489). Written once, by
+    // `duplicateProjectAs`. Never in a public payload: it is read with the
+    // private panel, filtered to the projects the viewer may see.
+    duplicatedFromId: uuid("duplicated_from_id").references(
+      (): import("drizzle-orm/pg-core").AnyPgColumn => projects.id,
+      { onDelete: "set null" }
+    ),
     status: projectStatusEnum("status").notNull().default("draft"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -331,6 +338,7 @@ export const projects = pgTable(
     index("projects_proposer_id_idx").on(t.proposerId),
     index("projects_proposer_email_idx").on(t.proposerEmail),
     index("projects_published_at_idx").on(t.publishedAt),
+    index("projects_duplicated_from_id_idx").on(t.duplicatedFromId),
     index("projects_embedding_idx").using(
       "hnsw",
       t.embedding.op("vector_cosine_ops")

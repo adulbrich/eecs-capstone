@@ -50,6 +50,17 @@ function proposerToTell(
   return project.proposerId;
 }
 
+/**
+ * What an archive adds to its notice (#489): how to run the project again. In
+ * the title, because the bell shows a row's title and time and nothing else.
+ */
+function rerunOffer(newStatus: ProjectStatus, count: number): string {
+  if (newStatus !== "archived") {
+    return "";
+  }
+  return `. To run ${count === 1 ? "it" : "one"} again, duplicate it as a draft.`;
+}
+
 /** The notice a status change owes the proposer, or none. */
 export function statusChangeNotification(
   project: NotifiableProject,
@@ -68,7 +79,7 @@ export function statusChangeNotification(
     type: "status_change",
     title: changesRequested
       ? `Changes requested on '${project.title}'`
-      : `Your project '${project.title}' is now ${newStatus}`,
+      : `Your project '${project.title}' is now ${newStatus}${rerunOffer(newStatus, 1)}`,
     message:
       changesRequested && trimmed
         ? `Changes requested: ${trimmed}`
@@ -111,6 +122,28 @@ export function proposerReassignedNotification(
     title: `You are now the proposer of '${project.title}'`,
     message: "Staff assigned this project to you.",
     link: `/projects/${project.id}`,
+  };
+}
+
+/**
+ * The notice staff duplicating a project owes its proposer (#489), or none.
+ * `copy` is the new draft, which keeps the original's title and proposer, and
+ * is what the row links to.
+ */
+export function projectDuplicatedNotification(
+  copy: NotifiableProject,
+  actorId: string
+): NotificationRow | null {
+  const userId = proposerToTell(copy, actorId);
+  if (!userId) {
+    return null;
+  }
+  return {
+    userId,
+    type: "project_duplicated",
+    title: `Staff duplicated your project '${copy.title}' as a new draft`,
+    message: "Update it and submit it for review to run the project again.",
+    link: `/projects/${copy.id}`,
   };
 }
 
@@ -183,7 +216,7 @@ export function batchStatusChangeNotifications(
     rows.push({
       userId,
       type: "status_change",
-      title: `${theirs.length} of your projects were ${newStatus}`,
+      title: `${theirs.length} of your projects were ${newStatus}${rerunOffer(newStatus, theirs.length)}`,
       message: trimmed
         ? `Status changed to ${newStatus}: ${trimmed}`
         : `Status changed to ${newStatus}.`,

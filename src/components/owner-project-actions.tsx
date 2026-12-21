@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import type { RerunProject } from "#/lib/project-reruns";
 import { newProposerMeetingLine } from "#/lib/referral";
 import { useAction } from "#/lib/use-action";
 import {
@@ -8,6 +9,7 @@ import {
   submitProject,
 } from "#/server/projects";
 import { ConfirmDialog } from "./confirm-dialog";
+import { DuplicateProjectButton } from "./duplicate-project-button";
 import type { ReferralDraft } from "./referral-fields";
 import { ReferralFields, referralPayload } from "./referral-fields";
 import { SectionHeading } from "./section-heading";
@@ -41,6 +43,8 @@ export interface ProposerPrompt {
 }
 
 interface Props {
+  /** Whether the project can be duplicated to run it again (#489). */
+  canDuplicate: boolean;
   /**
    * What staff asked for the last time they sent the project back, or null
    * when the status is not changes requested or the note is missing. The
@@ -48,6 +52,8 @@ interface Props {
    * the block can say what to change beside the button that resubmits.
    */
   changeRequest: string | null;
+  /** The copies made of it already, for the duplicate dialog to name. */
+  copies: readonly RerunProject[];
   onChanged: () => Promise<void>;
   project: Project;
   proposerPrompt: ProposerPrompt | null;
@@ -56,7 +62,9 @@ interface Props {
 const NO_ANSWER: ReferralDraft = { detail: "", source: null };
 
 export function OwnerProjectActions({
+  canDuplicate,
   changeRequest,
+  copies,
   project,
   onChanged,
   proposerPrompt,
@@ -135,7 +143,7 @@ export function OwnerProjectActions({
   ];
 
   const visible = buttons.filter((b) => b.show);
-  if (visible.length === 0 && !error) {
+  if (visible.length === 0 && !canDuplicate && !error) {
     return null;
   }
 
@@ -174,7 +182,24 @@ export function OwnerProjectActions({
             {newProposerMeetingLine(meetingAddress)}
           </p>
         )}
+        {canDuplicate && (
+          <p className="text-muted-foreground mt-2 text-sm">
+            To run this project again, duplicate it, update the text and submit
+            it for review.
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
+          {canDuplicate && (
+            // Keyed because the page is reused from one project to the next,
+            // and an open dialog would otherwise act on the project it lands on.
+            <DuplicateProjectButton
+              copies={copies}
+              key={project.id}
+              projectId={project.id}
+              variant="default"
+              viewerIsStaff={false}
+            />
+          )}
           {sentBack && (
             <Button asChild size="sm" variant="outline">
               <Link

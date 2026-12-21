@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { S3ClientConfig } from "@aws-sdk/client-s3";
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -65,6 +66,7 @@ export function buildStorageConfig(
 }
 
 export interface ObjectStorage {
+  copy: (fromKey: string, toKey: string) => Promise<void>;
   delete: (key: string) => Promise<void>;
   put: (key: string, body: Buffer, contentType: string) => Promise<void>;
 }
@@ -86,6 +88,12 @@ export interface ObjectStorage {
  */
 export const S3_PUT_TIMEOUT_MS = 20_000;
 export const S3_DELETE_TIMEOUT_MS = 5000;
+/**
+ * A copy runs inside S3 and sends no body, but it moves a whole image, so it
+ * gets twice a delete's bound rather than an upload's. Whoever duplicates a
+ * project waits on it (#489), and past it the draft is made with no image.
+ */
+export const S3_COPY_TIMEOUT_MS = 10_000;
 
 class S3Storage implements ObjectStorage {
   private readonly bucket: string;
@@ -105,6 +113,21 @@ class S3Storage implements ObjectStorage {
         ContentType: contentType,
       }),
       { abortSignal: AbortSignal.timeout(S3_PUT_TIMEOUT_MS) }
+    );
+  }
+
+  /** Within the bucket. The object's content type is copied with it. */
+  async copy(fromKey: string, toKey: string): Promise<void> {
+    await this.client.send(
+      new CopyObjectCommand({
+        Bucket: this.bucket,
+        // The one S3 input the SDK does not encode. A key reaches here only
+        // through `copyOwnedObject`, whose `owns` check admits nothing that
+        // needs encoding.
+        CopySource: `${this.bucket}/${fromKey}`,
+        Key: toKey,
+      }),
+      { abortSignal: AbortSignal.timeout(S3_COPY_TIMEOUT_MS) }
     );
   }
 
@@ -188,6 +211,37 @@ export const avatarKeys = (userId: string): KeySpace =>
 
 export const inventoryImageKeys = (itemId: string): KeySpace =>
   keySpace(`inventory/${itemId}/`);
+
+/**
+ * Copies one row's object into another row's space and returns the new key, or
+ * null when there is no copy to point at. The new row must never store the
+ * first row's key: replacing or removing the image on either would delete the
+ * other's file (#489).
+ *
+ * Never rejects. A legacy absolute `http(s)://` value is outside every space,
+ * so it returns null like an object S3 could not copy, and the caller reports
+ * both the same way.
+ */
+export async function copyOwnedObject(
+  key: string,
+  from: KeySpace,
+  to: KeySpace
+): Promise<string | null> {
+  if (!from.owns(key)) {
+    return null;
+  }
+  const newKey = to.newKey();
+  try {
+    await getObjectStorage().copy(key, newKey);
+    return newKey;
+  } catch (e) {
+    console.warn(`Failed to copy object ${key}: ${redactQueryError(e)}`);
+    // A copy that timed out here may still finish in S3. Nothing will point
+    // at it, so it goes too, best effort.
+    deleteOwnedObjectInBackground(newKey, to);
+    return null;
+  }
+}
 
 /**
  * Deletes an object the row that owns it has stopped pointing at, whether

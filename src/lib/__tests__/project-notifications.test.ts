@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   batchStatusChangeNotifications,
   commentNotifications,
+  projectDuplicatedNotification,
   projectsClaimedNotification,
   proposerReassignedNotification,
   softDeleteNotification,
   statusChangeNotification,
 } from "../project-notifications";
+import { PROJECT_STATUSES } from "../vocabularies";
 
 const project = {
   id: "p-1",
@@ -84,6 +86,84 @@ describe("statusChangeNotification", () => {
       "Nice work"
     );
     expect(row?.message).toBe("Status changed to approved.");
+  });
+});
+
+// In the title: the bell shows a row's title and time and never its message.
+describe("the offer to run an archived project again (#489)", () => {
+  it("rides the title of a single archive", () => {
+    const row = statusChangeNotification(project, "archived", "u-staff");
+    expect(row?.title).toBe(
+      "Your project 'Fish ladder telemetry' is now archived. To run it again, duplicate it as a draft."
+    );
+    expect(row?.message).toBe("Status changed to archived.");
+    expect(row?.link).toBe("/projects/p-1");
+  });
+
+  it("rides no other status", () => {
+    for (const status of PROJECT_STATUSES) {
+      const row = statusChangeNotification(project, status, "u-staff");
+      expect(row?.title.includes("duplicate it")).toBe(status === "archived");
+    }
+  });
+
+  it("reads the same on a batch row for one project", () => {
+    const [row] = batchStatusChangeNotifications(
+      [project],
+      "archived",
+      "u-staff",
+      "End of term."
+    );
+    expect(row.title).toBe(
+      "Your project 'Fish ladder telemetry' is now archived. To run it again, duplicate it as a draft."
+    );
+    expect(row.message).toBe("Status changed to archived: End of term.");
+  });
+
+  it("speaks of one of several on a batch row that counts them", () => {
+    const [row] = batchStatusChangeNotifications(
+      [project, { ...project, id: "p-2" }],
+      "archived",
+      "u-staff"
+    );
+    expect(row.title).toBe(
+      "2 of your projects were archived. To run one again, duplicate it as a draft."
+    );
+  });
+
+  it("goes to neither the actor nor a project with no proposer", () => {
+    expect(
+      statusChangeNotification(project, "archived", "u-proposer")
+    ).toBeNull();
+    expect(
+      statusChangeNotification(
+        { ...project, proposerId: null },
+        "archived",
+        "u-staff"
+      )
+    ).toBeNull();
+  });
+});
+
+describe("projectDuplicatedNotification", () => {
+  const copy = { ...project, id: "p-copy" };
+
+  it("tells the proposer, and links to the new draft", () => {
+    expect(projectDuplicatedNotification(copy, "u-staff")).toEqual({
+      link: "/projects/p-copy",
+      message: "Update it and submit it for review to run the project again.",
+      title:
+        "Staff duplicated your project 'Fish ladder telemetry' as a new draft",
+      type: "project_duplicated",
+      userId: "u-proposer",
+    });
+  });
+
+  it("tells neither the actor nor a project with no proposer", () => {
+    expect(projectDuplicatedNotification(copy, "u-proposer")).toBeNull();
+    expect(
+      projectDuplicatedNotification({ ...copy, proposerId: null }, "u-staff")
+    ).toBeNull();
   });
 });
 
@@ -232,7 +312,8 @@ describe("batchStatusChangeNotifications", () => {
       {
         userId: "u-a",
         type: "status_change",
-        title: "3 of your projects were archived",
+        title:
+          "3 of your projects were archived. To run one again, duplicate it as a draft.",
         message: "Status changed to archived.",
         link: "/my/projects",
       },

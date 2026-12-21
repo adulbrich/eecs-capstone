@@ -35,12 +35,14 @@ type GetProjectResult = Awaited<ReturnType<typeof getProject>>;
 // it, so we also cast at the use sites below). Runtime is unaffected.
 interface ProjectDetailData {
   bookmarkCount: GetProjectResult["bookmarkCount"];
+  canDuplicate: GetProjectResult["canDuplicate"];
   canEdit: GetProjectResult["canEdit"];
   history: GetProjectResult["history"];
   project: NonNullable<GetProjectResult["project"]>;
   projectCategories: GetProjectResult["categories"];
   proposerIsNew: GetProjectResult["proposerIsNew"];
   proposerPrompt: GetProjectResult["proposerPrompt"];
+  reruns: GetProjectResult["reruns"];
   viewerIsOwner: GetProjectResult["viewerIsOwner"];
   viewerIsStaff: GetProjectResult["viewerIsStaff"];
 }
@@ -104,7 +106,9 @@ export const Route = createFileRoute("/_public/projects/$projectId")({
       project: data.project,
       bookmarkCount: data.bookmarkCount,
       history: data.history,
+      canDuplicate: data.canDuplicate,
       canEdit: data.canEdit,
+      reruns: data.reruns,
       proposerIsNew: data.proposerIsNew,
       proposerPrompt: data.proposerPrompt,
       viewerIsStaff: data.viewerIsStaff,
@@ -121,9 +125,11 @@ function ProjectDetail() {
     project,
     bookmarkCount,
     history,
+    canDuplicate,
     canEdit,
     proposerIsNew,
     proposerPrompt,
+    reruns,
     viewerIsStaff,
     viewerIsOwner,
     projectCategories,
@@ -195,6 +201,7 @@ function ProjectDetail() {
 
       {viewerIsOwner && !viewerIsStaff && (
         <OwnerProjectActions
+          canDuplicate={canDuplicate}
           // History is oldest first, so the last changes-requested row is the
           // request the proposer is answering now.
           changeRequest={
@@ -205,6 +212,7 @@ function ProjectDetail() {
                   ?.comment ?? null)
               : null
           }
+          copies={reruns?.copies ?? []}
           onChanged={() => router.invalidate()}
           project={{
             id: project.id,
@@ -253,6 +261,7 @@ function ProjectDetail() {
           history={history}
           notes={project.notes}
           projectId={project.id}
+          reruns={reruns}
           viewerIsOwner={viewerIsOwner}
           viewerIsStaff={viewerIsStaff}
         />
@@ -267,6 +276,8 @@ function ProjectDetail() {
         // the project, so a late answer for A lands in A's entry and never in
         // B's section (#767).
         <StaffProjectPanel
+          canDuplicate={canDuplicate}
+          copies={reruns?.copies ?? []}
           key={project.id}
           onChanged={() => router.invalidate()}
           project={{
