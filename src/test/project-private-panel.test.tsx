@@ -221,7 +221,7 @@ describe("the Reruns section (#489)", () => {
     expect(headings()).toEqual(["Reruns", "Status history", "Comments"]);
     const link = screen.getByRole("link", { name: ORIGINAL.title });
     expect(link.closest("p")?.textContent).toMatch(
-      /^Duplicated from Fish ladder telemetry Archived, archived \S+$/u
+      /^Duplicated from Fish ladder telemetry, archived \S+$/u
     );
   });
 

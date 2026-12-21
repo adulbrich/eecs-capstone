@@ -457,6 +457,21 @@ test("delete confirmation dialog", async ({ page }) => {
   await expect(dialog).toHaveCount(0);
 });
 
+test("duplicate as draft dialog", async ({ page }) => {
+  await page.goto(`/projects/${projectId}`);
+  await waitForHydration(page);
+
+  await page.getByRole("button", { name: "Duplicate as draft" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Duplicate as a new draft?",
+  });
+  await waitForSurfaceSettled(dialog);
+  await checkA11y(page);
+
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
 // A new proposer's first submit asks how they heard about EECS Capstone
 // (#783). Its own account: the seeded student has a published project, so
 // is never asked. Opened, scanned with the answer's line showing, cancelled.
