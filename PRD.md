@@ -154,6 +154,10 @@ Each project carries:
       the staff panel, riding that section's one Save, and the edit log records it.
       A boolean, not a status, so it stays orthogonal to the review workflow.
       (#72, #419, #491)
+- [x] Rerun link (`duplicated_from_id`, #489): the project a duplicate was made
+      from. The private panel's "Reruns" section shows both directions to staff and
+      the proposer, each project only to a viewer who may open it. Not public, not
+      on the staff list and not in the CSV export.
 - [x] Collaborators table (schema present for multi-user project membership).
 - [x] Full-text search vector (Postgres generated `tsvector`, weighted across
       title, description, problem statement, objectives, and qualifications).
@@ -176,6 +180,15 @@ Each project carries:
       alone; a row that changed since the page loaded refuses the whole batch; one
       bell row per proposer, no email; the AI refreshes run four at a time
       (ADR-0070). `archived -> published` stays a single-project action.
+- [x] Duplicate as draft (#489,
+      [ADR-0074](./docs/adr/0074-a-rerun-is-a-duplicate.md)): staff on any published
+      or archived project, and the proposer on their own, copy it into a new draft to
+      run it again. The text, image, teams supported, categories and programs carry
+      over, and so does the proposer, whoever clicks; the mentor, sponsorship, private
+      notes, referral, comments, history and bookmarks do not. The dialog names the
+      copies that already exist. An image that cannot be copied leaves the draft
+      without one, and the page says so. A copy's edit form says to update the text
+      while it is a draft.
 - [x] Soft delete: projects are marked deleted (not removed). Hidden from users;
       visible to staff in a dedicated view and restorable.
 - [x] Draft projects are hard-deleted; non-draft statuses are soft-deleted.
@@ -483,8 +496,10 @@ catalogue that decided the matrix below; #288 shipped it.
       notifications page, no pagination and no delete.
 - [x] Project events to the proposer: every status change, soft delete and
       restore, a non-internal comment on the project (a reply also notifies the
-      parent comment's author), being made the proposer of a project by staff, and
-      the projects linked to a newly verified account. Skipped when the project has
+      parent comment's author), being made the proposer of a project by staff,
+      staff duplicating their project, and the projects linked to a newly verified
+      account. An archive notice says the project can be duplicated to run it
+      again (#489). Skipped when the project has
       no linked account or when the proposer is the actor. Internal comments notify
       nobody.
 - [x] Inventory events to the requester or holder: request approved (with the
@@ -560,6 +575,7 @@ catalogue that decided the matrix below; #288 shipped it.
   | Proposer    | Soft deleted, restored                           | yes               | no                                                      |
   | Proposer    | Hard deleted by staff                            | no                | yes, no link                                            |
   | Reassigned  | Proposer reassigned                              | yes               | yes                                                     |
+  | Proposer    | Project duplicated by staff                      | yes               | yes                                                     |
   | Mentor      | Named on a project                               | no account needed | yes                                                     |
   | Proposer    | Non-internal staff comment on the project        | yes               | yes                                                     |
   | Proposer    | Projects claimed on verification                 | yes               | no                                                      |
