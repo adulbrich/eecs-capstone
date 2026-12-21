@@ -1369,7 +1369,7 @@ the alarm counted:
 
 ```bash
 aws --profile aws-capstone1 logs tail /ecs/eecs-capstone --since 3h --region us-west-2 \
-  --filter-pattern '%^Sending a sign-in code failed|^Review email failed for project|^Comment email failed for project|^Delete email failed for project|^Reassignment email failed for project|^Mentor email failed for project|^Inventory email failed|^Request notice failed for request|^Role change email failed|^Ban email failed|^Staff edit email failed for project|^Staff edit email sweep failed%'
+  --filter-pattern '%^Sending a sign-in code failed|^Review email failed for project|^Comment email failed for project|^Delete email failed for project|^Reassignment email failed for project|^Mentor email failed for project|^Duplicate email failed for project|^Inventory email failed|^Request notice failed for request|^Role change email failed|^Ban email failed|^Staff edit email failed for project|^Staff edit email sweep failed%'
 ```
 
 The app puts no address in any of them (#559); the project or request id is

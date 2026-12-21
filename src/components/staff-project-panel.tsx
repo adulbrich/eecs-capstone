@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { isClosedAccountAddress } from "#/lib/email-address";
 import { errorMessage } from "#/lib/error-message";
 import { STAFF_PANEL_AUDIENCE_HINT } from "#/lib/private-notes";
+import type { RerunProject } from "#/lib/project-reruns";
 import {
   canTransition,
   PROJECT_STATUS_DESCRIPTION,
@@ -31,6 +33,7 @@ import {
   listProjectEditLog,
 } from "#/server/projects-queries";
 import { ConfirmDialog } from "./confirm-dialog";
+import { DuplicateProjectButton } from "./duplicate-project-button";
 import type { EditLogValuesSource } from "./edit-log-list";
 import { EditLogList } from "./edit-log-list";
 import { Panel, PanelHeader, PanelNote, PanelSection } from "./panel";
@@ -109,12 +112,54 @@ function dialogDescription(pending: PendingTransition | null): string {
   return "Add a comment to record why you made this change.";
 }
 
+/** The staff way to run a finished project again (#489). */
+function RunAgainSection({
+  copies,
+  projectId,
+  proposerAddress,
+  viewerIsOwner,
+}: {
+  copies: readonly RerunProject[];
+  projectId: string;
+  proposerAddress: string | null;
+  viewerIsOwner: boolean;
+}) {
+  // A duplicate drops a proposer who closed their account, so there is nobody
+  // to name or email.
+  const address =
+    proposerAddress && !isClosedAccountAddress(proposerAddress)
+      ? proposerAddress
+      : null;
+  return (
+    <PanelSection title="Run again">
+      <p className="text-muted-foreground text-sm">
+        Copies this project into a new draft. This one stays as it is.
+      </p>
+      <div className="mt-3">
+        <DuplicateProjectButton
+          copies={copies}
+          emailAddress={viewerIsOwner ? undefined : address}
+          projectId={projectId}
+          variant="outline"
+          viewerIsStaff
+        />
+      </div>
+    </PanelSection>
+  );
+}
+
 export function StaffProjectPanel({
+  canDuplicate,
+  copies,
   project,
   onChanged,
   proposerIsNew,
   viewerIsOwner,
 }: {
+  /** Whether the project can be duplicated to run it again (#489). */
+  canDuplicate: boolean;
+  /** The copies made of it already, for the duplicate dialog to name. */
+  copies: readonly RerunProject[];
   project: Project;
   onChanged: () => Promise<void>;
   /**
@@ -124,7 +169,7 @@ export function StaffProjectPanel({
    * reload, which a copy on the proposer query would not.
    */
   proposerIsNew: boolean | null;
-  /** Staff deleting their own draft: no email goes out, so no skip is offered. */
+  /** Staff acting on their own project: no email goes out, so no skip is offered. */
   viewerIsOwner: boolean;
 }) {
   const [comment, setComment] = useState("");
@@ -287,7 +332,7 @@ export function StaffProjectPanel({
 
       {/* Section order is the one #322 asked for: Status, Proposer,
           Mentorship, Scope assessment, Categories, Social preview, Edit log,
-          Danger zone. */}
+          Danger zone. Run again (#489) sits before the Danger zone. */}
       <PanelSection title="Status">
         {/* Status stepper: vertical on mobile, horizontal on md+ */}
         <div className="md:overflow-x-auto md:pb-1">
@@ -508,6 +553,15 @@ export function StaffProjectPanel({
       <PanelSection id="edit-log" title="Edit log">
         <EditLogList rows={editLog} values={editLogValues} />
       </PanelSection>
+
+      {canDuplicate && (
+        <RunAgainSection
+          copies={copies}
+          projectId={project.id}
+          proposerAddress={proposerAddress}
+          viewerIsOwner={viewerIsOwner}
+        />
+      )}
 
       {/* Last, as on the item page: the irreversible actions sit at the far
           end of the panel rather than between two things staff read. */}

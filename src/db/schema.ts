@@ -213,11 +213,12 @@ export const projects = pgTable(
     // Staff-only. OSU asks a submitter to say whether the project is
     // sponsored; the amount is a conversation, not a column.
     isSponsored: boolean("is_sponsored").notNull().default(false),
-    // Public. Marks a project as a student's own proposal. Written by staff
-    // only, during review; a student has no reason to self-classify. Not
-    // derived from the proposer's role or affiliation, both of which drift.
-    // Says nothing about mentorship since #304: a student project may or may
-    // not have a mentor recorded. See #75.
+    // Public. Marks a project as a student's own proposal. Set by staff only,
+    // during review; a student has no reason to self-classify. A duplicate
+    // copies what staff set on its original (#489). Not derived from the
+    // proposer's role or affiliation, both of which drift. Says nothing about
+    // mentorship since #304: a student project may or may not have a mentor
+    // recorded. See #75.
     studentProposed: boolean("student_proposed").notNull().default(false),
     // Mentorship is this address and nothing else (#402): no state beside
     // it, so a project with no mentor is one with a null here. Staff-only,
@@ -253,6 +254,13 @@ export const projects = pgTable(
     // party, when the proposer's account is deleted, and keeps the source.
     referralSource: text("referral_source"),
     referralDetail: text("referral_detail"),
+    // The project this one was duplicated from (#489). Written once, by
+    // `duplicateProjectAs`. Never in a public payload: it is read with the
+    // private panel, filtered to the projects the viewer may see.
+    duplicatedFromId: uuid("duplicated_from_id").references(
+      (): import("drizzle-orm/pg-core").AnyPgColumn => projects.id,
+      { onDelete: "set null" }
+    ),
     status: projectStatusEnum("status").notNull().default("draft"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -331,6 +339,7 @@ export const projects = pgTable(
     index("projects_proposer_id_idx").on(t.proposerId),
     index("projects_proposer_email_idx").on(t.proposerEmail),
     index("projects_published_at_idx").on(t.publishedAt),
+    index("projects_duplicated_from_id_idx").on(t.duplicatedFromId),
     index("projects_embedding_idx").using(
       "hnsw",
       t.embedding.op("vector_cosine_ops")

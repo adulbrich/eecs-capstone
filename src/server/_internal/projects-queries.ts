@@ -33,8 +33,10 @@ import {
   descriptionExcerpt,
   SIMILAR_PROJECT_EXCERPT_LENGTH,
 } from "#/lib/description-excerpt";
+import type { ProjectReruns, RerunProject } from "#/lib/project-reruns";
 import type { ProjectProgram } from "#/lib/project-visibility";
 import {
+  canDuplicateProject,
   canEditProject,
   canSeeProject,
   canSeeStatusHistory,
@@ -385,6 +387,56 @@ export async function exportAdminProjectsImpl(data: AdminProjectsFilter) {
 }
 
 /**
+ * The project this one was duplicated from and the copies made of it (#489),
+ * in one round trip, keeping only what the viewer may see: a copy reassigned
+ * to someone else is theirs until it is published, and a soft-deleted project
+ * is staff's. The caller gates who may ask at all.
+ */
+async function readReruns(
+  project: { duplicatedFromId: string | null; id: string },
+  viewer: Viewer
+): Promise<ProjectReruns> {
+  const { duplicatedFromId } = project;
+  const rows = await db
+    .select({
+      archivedAt: projects.archivedAt,
+      deletedAt: projects.deletedAt,
+      duplicatedFromId: projects.duplicatedFromId,
+      id: projects.id,
+      proposerId: projects.proposerId,
+      publishedAt: projects.publishedAt,
+      status: projects.status,
+      title: projects.title,
+    })
+    .from(projects)
+    .where(
+      or(
+        eq(projects.duplicatedFromId, project.id),
+        duplicatedFromId ? eq(projects.id, duplicatedFromId) : undefined
+      )
+    )
+    .orderBy(desc(projects.createdAt));
+  const visible = rows.filter((row) => canSeeProject(row, viewer));
+  // Field by field, so the proposer's id and the raw link stay here.
+  const named = (row: (typeof rows)[number]): RerunProject => ({
+    archivedAt: row.archivedAt,
+    id: row.id,
+    publishedAt: row.publishedAt,
+    softDeleted: row.deletedAt !== null,
+    status: row.status,
+    title: row.title,
+  });
+  const original = visible.find((row) => row.id === duplicatedFromId);
+  return {
+    copies: visible
+      .filter((row) => row.duplicatedFromId === project.id)
+      .map(named),
+    isCopy: duplicatedFromId !== null,
+    original: original ? named(original) : null,
+  };
+}
+
+/**
  * Test seam. Integration tests call this directly with a viewer instead of
  * going through the request session, matching the `*As(viewer, ...)`
  * convention used by the mutation helpers.
@@ -417,7 +469,9 @@ export async function getProjectAs(viewer: Viewer, data: { id: string }) {
       history: [],
       categories: [],
       bookmarkCount: null,
+      canDuplicate: false,
       canEdit: false,
+      reruns: null,
       proposerIsNew: null,
       proposerPrompt: null,
       viewerIsStaff: false,
@@ -491,7 +545,13 @@ export async function getProjectAs(viewer: Viewer, data: { id: string }) {
     // so the page has no badge on any other. A number, never a user: who
     // bookmarked stays private to them.
     bookmarkCount: await projectBookmarkCount(data.id),
+    // The server applies the same rule again when the button is pressed.
+    canDuplicate: canDuplicateProject(project, viewer),
     canEdit,
+    /** Behind the status history's gate; null for everyone outside it. */
+    reruns: canSeeStatusHistory(project, viewer)
+      ? await readReruns(project, viewer)
+      : null,
     /** Staff only, null for everyone else and for a project with nobody on file. */
     proposerIsNew: viewerIsStaff ? (standing?.isNew ?? null) : null,
     /** The proposer who is not staff only; null for everyone else. */

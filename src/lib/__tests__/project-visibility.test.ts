@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectRow, VisibleProject } from "../project-visibility";
 import {
+  canDuplicateProject,
   canEditProject,
   canSeePrivateNotes,
   canSeeProject,
@@ -11,6 +12,7 @@ import {
 } from "../project-visibility";
 import type { Viewer } from "../viewer";
 import { isStaff } from "../viewer";
+import { PROJECT_STATUSES } from "../vocabularies";
 
 const anon: Viewer = null;
 const other: Viewer = { id: "u-other", role: "user" };
@@ -113,6 +115,32 @@ describe("canEditProject", () => {
     expect(
       canEditProject(p({ status: "draft", deletedAt: new Date() }), admin)
     ).toBe(false);
+  });
+});
+
+describe("canDuplicateProject", () => {
+  it.each(PROJECT_STATUSES)("decides %s for every viewer", (status) => {
+    const ran = status === "published" || status === "archived";
+    expect(canDuplicateProject(p({ status }), admin)).toBe(ran);
+    expect(canDuplicateProject(p({ status }), instructor)).toBe(ran);
+    expect(canDuplicateProject(p({ status }), owner)).toBe(ran);
+    expect(canDuplicateProject(p({ status }), other)).toBe(false);
+    expect(canDuplicateProject(p({ status }), anon)).toBe(false);
+  });
+
+  it("refuses a soft-deleted project to everyone", () => {
+    for (const status of ["published", "archived"]) {
+      const deleted = p({ deletedAt: new Date(), status });
+      for (const viewer of [admin, instructor, owner, other, anon]) {
+        expect(canDuplicateProject(deleted, viewer)).toBe(false);
+      }
+    }
+  });
+
+  it("does not take a project with no proposer for anyone's own", () => {
+    const orphan = p({ proposerId: null, status: "archived" });
+    expect(canDuplicateProject(orphan, other)).toBe(false);
+    expect(canDuplicateProject(orphan, admin)).toBe(true);
   });
 });
 

@@ -20,6 +20,7 @@ import {
   userInterests,
 } from "#/db/schema";
 import { requireUser } from "#/lib/_internal/auth-guards";
+import { closedAccountAddress } from "#/lib/email-address";
 import type { Viewer } from "#/lib/viewer";
 import type { DeleteAccountInput } from "../account";
 import { heldByViewer } from "./inventory-holdings";
@@ -190,9 +191,7 @@ export async function deleteAccountAs(
       .update(user)
       .set({
         name: "Deleted user",
-        // RFC 2606 reserves .invalid, so this is unique, undeliverable and
-        // never anyone's real address.
-        email: `deleted-${viewer.id}@invalid`,
+        email: closedAccountAddress(viewer.id),
         emailVerified: false,
         image: null,
         role: "user",

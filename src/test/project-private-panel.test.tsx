@@ -9,6 +9,19 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQueryClient } from "./shared/query-client";
 
+// The real module beside the stub `Link`: the comments' `queryFn` calls
+// `isRedirect` on every failure.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  Link: ({
+    children,
+    params,
+  }: {
+    children: React.ReactNode;
+    params: { projectId: string };
+  }) => <a href={`/projects/${params.projectId}`}>{children}</a>,
+}));
+
 const { addComment, listProjectComments, updateComment } = vi.hoisted(() => ({
   addComment: vi.fn(),
   listProjectComments: vi.fn(),
@@ -26,8 +39,25 @@ import {
   ProjectPrivatePanel,
   projectCommentsKey,
 } from "#/components/project-private-panel";
+import type { ProjectReruns, RerunProject } from "#/lib/project-reruns";
 
 const PROJECT_ID = "00000000-0000-0000-0000-0000000000p1";
+
+const ORIGINAL: RerunProject = {
+  archivedAt: "2026-06-12T17:00:00.000Z",
+  id: "00000000-0000-4000-8000-0000000000a1",
+  publishedAt: "2025-09-24T17:00:00.000Z",
+  softDeleted: false,
+  status: "archived",
+  title: "Fish ladder telemetry",
+};
+const COPY: RerunProject = {
+  ...ORIGINAL,
+  archivedAt: null,
+  id: "00000000-0000-4000-8000-0000000000a2",
+  publishedAt: null,
+  status: "draft",
+};
 
 type Row = Awaited<ReturnType<typeof listProjectComments>>["rows"][number];
 
@@ -61,13 +91,17 @@ beforeEach(() => {
   listProjectComments.mockResolvedValue({ rows: [comment()] });
 });
 
-function renderPanel(notes: string | null = null) {
+function renderPanel(
+  notes: string | null = null,
+  reruns: ProjectReruns | null = null
+) {
   return renderWithQueryClient(
     <ProjectPrivatePanel
       canEdit={false}
       history={[]}
       notes={notes}
       projectId={PROJECT_ID}
+      reruns={reruns}
       viewerIsOwner
       viewerIsStaff={false}
     />
@@ -171,11 +205,51 @@ describe("ProjectPrivatePanel comments on a revisit", () => {
         key="again"
         notes={null}
         projectId={PROJECT_ID}
+        reruns={null}
         viewerIsOwner
         viewerIsStaff={false}
       />
     );
 
     await waitFor(() => expect(listProjectComments).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("the Reruns section (#489)", () => {
+  it("comes first, and names the original with when it was archived", () => {
+    renderPanel(null, { copies: [], isCopy: true, original: ORIGINAL });
+    expect(headings()).toEqual(["Reruns", "Status history", "Comments"]);
+    const link = screen.getByRole("link", { name: ORIGINAL.title });
+    expect(link.closest("p")?.textContent).toMatch(
+      /^Duplicated from Fish ladder telemetry, archived \S+$/u
+    );
+  });
+
+  it("lists the copies with their status", () => {
+    renderPanel(null, { copies: [COPY], isCopy: false, original: null });
+    expect(
+      screen.getByRole("link", { name: COPY.title }).closest("p")?.textContent
+    ).toBe("Duplicated as Fish ladder telemetry Draft");
+  });
+
+  it("says beside the status when staff see a soft-deleted one", () => {
+    renderPanel(null, {
+      copies: [{ ...COPY, softDeleted: true, status: "submitted" }],
+      isCopy: false,
+      original: null,
+    });
+    expect(screen.getByText("Soft-deleted")).toBeDefined();
+  });
+
+  it.each([
+    ["a project with neither", { copies: [], isCopy: false, original: null }],
+    [
+      "a copy whose original the viewer may not see",
+      { copies: [], isCopy: true, original: null },
+    ],
+    ["a viewer the server told nothing", null],
+  ])("is absent for %s", (_name, reruns) => {
+    renderPanel(null, reruns);
+    expect(headings()).toEqual(["Status history", "Comments"]);
   });
 });

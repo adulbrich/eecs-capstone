@@ -388,8 +388,8 @@ resource "aws_cloudwatch_metric_alarm" "ai_write_failures" {
 # stops before its `(<type>)`. The lines, and who prints them:
 #
 # - `Sending a sign-in code failed`: `sendVerificationOTP`, `src/lib/auth.ts`.
-# - `Review`, `Comment`, `Delete`, `Reassignment` and `Mentor email failed for
-#   project`: `src/server/_internal/project-emails.ts`.
+# - `Review`, `Comment`, `Delete`, `Reassignment`, `Mentor` and `Duplicate
+#   email failed for project`: `src/server/_internal/project-emails.ts`.
 # - `Inventory email failed` and `Request notice failed for request`:
 #   `inventory-emails.ts` beside it.
 # - `Role change email failed` and `Ban email failed`: `account-emails.ts`.
@@ -412,7 +412,7 @@ resource "aws_cloudwatch_metric_alarm" "ai_write_failures" {
 resource "aws_cloudwatch_log_metric_filter" "email_failures" {
   name           = "${var.project}-email-failures"
   log_group_name = aws_cloudwatch_log_group.app.name
-  pattern        = "%^Sending a sign-in code failed|^Review email failed for project|^Comment email failed for project|^Delete email failed for project|^Reassignment email failed for project|^Mentor email failed for project|^Inventory email failed|^Request notice failed for request|^Role change email failed|^Ban email failed|^Staff edit email failed for project|^Staff edit email sweep failed%"
+  pattern        = "%^Sending a sign-in code failed|^Review email failed for project|^Comment email failed for project|^Delete email failed for project|^Reassignment email failed for project|^Mentor email failed for project|^Duplicate email failed for project|^Inventory email failed|^Request notice failed for request|^Role change email failed|^Ban email failed|^Staff edit email failed for project|^Staff edit email sweep failed%"
 
   metric_transformation {
     name      = "EmailFailures"

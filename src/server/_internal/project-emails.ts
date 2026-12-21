@@ -11,6 +11,7 @@ import {
   projectChangesRequestedEmail,
   projectCommentEmail,
   projectDeletedEmail,
+  projectDuplicatedEmail,
   projectReassignedEmail,
   projectReturnedToDraftEmail,
   projectSubmittedEmail,
@@ -393,6 +394,53 @@ export async function notifyProposerReassignedByEmail(
   } catch (error) {
     console.error(
       `Reassignment email failed for project ${project.id}`,
+      redactQueryError(error)
+    );
+  }
+}
+
+export interface DuplicatedEmailInput {
+  actorId: string;
+  /** The new draft, which carries the original's title and proposer. */
+  copy: EmailProject;
+}
+
+/**
+ * Sends the email staff duplicating a project owe its proposer (#489). Never
+ * throws. The proposer duplicating their own is told nothing, and neither is
+ * anybody when the project has no proposer.
+ */
+export async function notifyProjectDuplicatedByEmail(
+  input: DuplicatedEmailInput,
+  send?: SendEmailFn,
+  config: NotificationConfig = buildNotificationConfig()
+): Promise<void> {
+  const { actorId, copy } = input;
+  if (copy.proposerId === actorId) {
+    return;
+  }
+  try {
+    if (!config.appBaseUrl) {
+      throw new Error(
+        "BETTER_AUTH_URL is not set, so no duplicate email could be addressed"
+      );
+    }
+    const dispatch = emailDispatch(send);
+    const account = await lookupProposer(copy.proposerId);
+    const address = resolveProposerAddress(copy.proposerEmail, account.email);
+    if (!address) {
+      return;
+    }
+    await dispatch(
+      address,
+      projectDuplicatedEmail({
+        title: copy.title,
+        url: `${config.appBaseUrl}/projects/${copy.id}`,
+      })
+    );
+  } catch (error) {
+    console.error(
+      `Duplicate email failed for project ${copy.id}`,
       redactQueryError(error)
     );
   }

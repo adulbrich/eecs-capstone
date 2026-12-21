@@ -30,6 +30,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   }: { children: React.ReactNode } & Record<string, unknown>) => (
     <a {...rest}>{children}</a>
   ),
+  useRouter: () => ({
+    clearCache: vi.fn(),
+    latestLocation: { pathname: "/projects/p" },
+    navigate: vi.fn(),
+  }),
 }));
 
 const {
@@ -52,6 +57,7 @@ const {
   updateProjectProposer: vi.fn(),
 }));
 vi.mock("#/server/projects", () => ({
+  duplicateProject: vi.fn(),
   performTransition,
   forceSetProjectStatus,
   hardDeleteProject,
@@ -259,6 +265,8 @@ function project(status: string, id = PROJECT_ID) {
 function panel(status: string, id = PROJECT_ID, viewerIsOwner = false) {
   return (
     <StaffProjectPanel
+      canDuplicate={false}
+      copies={[]}
       key={id}
       onChanged={() => Promise.resolve()}
       project={project(status, id)}
@@ -318,6 +326,68 @@ describe("StaffProjectPanel section order", () => {
       "Edit log",
       "Danger zone",
     ]);
+  });
+});
+
+describe("StaffProjectPanel run again (#489)", () => {
+  function renderRunAgain(viewerIsOwner = false) {
+    return renderWithQueryClient(
+      <StaffProjectPanel
+        canDuplicate
+        copies={[]}
+        onChanged={() => Promise.resolve()}
+        project={project("archived")}
+        proposerIsNew={null}
+        viewerIsOwner={viewerIsOwner}
+      />
+    );
+  }
+
+  it("sits between the edit log and the danger zone", async () => {
+    renderRunAgain();
+    await screen.findByLabelText("Proposer email");
+    const titles = Array.from(document.querySelectorAll("h3")).map(
+      (h) => h.textContent
+    );
+    expect(titles.slice(-3)).toEqual(["Edit log", "Run again", "Danger zone"]);
+  });
+
+  it("names the proposer the duplicate would email", async () => {
+    renderRunAgain();
+    await screen.findByDisplayValue("proposer@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate as draft" }));
+    expect(
+      confirmDialog("Duplicate as a new draft?").getByRole("checkbox", {
+        name: "Email proposer@example.com",
+      })
+    ).toBeDefined();
+  });
+
+  it("offers no email box to staff duplicating their own", async () => {
+    renderRunAgain(true);
+    await screen.findByDisplayValue("proposer@example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate as draft" }));
+    expect(
+      confirmDialog("Duplicate as a new draft?").queryByRole("checkbox")
+    ).toBeNull();
+  });
+
+  it("does not name a closed account's placeholder address", async () => {
+    getProposerForEdit.mockResolvedValue({
+      accountLinked: true,
+      accountName: "Deleted user",
+      email: "deleted-1@invalid",
+      referralDetail: null,
+      referralSource: null,
+      studentProposed: false,
+    });
+    renderRunAgain();
+    await screen.findByDisplayValue("deleted-1@invalid");
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate as draft" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Duplicate as a new draft?",
+    });
+    expect(dialog.textContent).not.toContain("@invalid");
   });
 });
 
@@ -751,6 +821,8 @@ describe("StaffProjectPanel new proposer (#783)", () => {
     const [isNew, setIsNew] = useState<boolean | null>(true);
     return (
       <StaffProjectPanel
+        canDuplicate={false}
+        copies={[]}
         onChanged={() => {
           setIsNew(after);
           return Promise.resolve();
@@ -765,6 +837,8 @@ describe("StaffProjectPanel new proposer (#783)", () => {
   it("badges a new proposer with the hint, and nobody else", async () => {
     const { rerender } = renderWithQueryClient(
       <StaffProjectPanel
+        canDuplicate={false}
+        copies={[]}
         onChanged={() => Promise.resolve()}
         project={project("submitted")}
         proposerIsNew={true}
@@ -776,6 +850,8 @@ describe("StaffProjectPanel new proposer (#783)", () => {
     for (const flag of [false, null]) {
       rerender(
         <StaffProjectPanel
+          canDuplicate={false}
+          copies={[]}
           onChanged={() => Promise.resolve()}
           project={project("submitted")}
           proposerIsNew={flag}
@@ -1626,6 +1702,8 @@ describe("StaffProjectPanel late answers across a project change", () => {
     );
     const unkeyed = (id: string) => (
       <StaffProjectPanel
+        canDuplicate={false}
+        copies={[]}
         onChanged={() => Promise.resolve()}
         project={project("submitted", id)}
         proposerIsNew={null}
@@ -1702,6 +1780,8 @@ describe("StaffProjectPanel refetches after a save", () => {
     const onChanged = vi.fn(() => Promise.resolve());
     renderWithQueryClient(
       <StaffProjectPanel
+        canDuplicate={false}
+        copies={[]}
         onChanged={onChanged}
         project={project("submitted")}
         proposerIsNew={null}
@@ -1804,6 +1884,8 @@ describe("StaffProjectPanel tells the Social preview section to wait", () => {
   ) {
     renderWithQueryClient(
       <StaffProjectPanel
+        canDuplicate={false}
+        copies={[]}
         onChanged={onChanged}
         project={project(from)}
         proposerIsNew={null}
@@ -1870,6 +1952,8 @@ describe("StaffProjectPanel tells the Social preview section to wait", () => {
     });
     renderWithQueryClient(
       <StaffProjectPanel
+        canDuplicate={false}
+        copies={[]}
         onChanged={() => Promise.resolve()}
         project={{ ...project("published"), deletedAt: new Date() }}
         proposerIsNew={null}

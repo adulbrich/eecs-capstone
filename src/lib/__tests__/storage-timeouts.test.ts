@@ -1,8 +1,13 @@
 import type { S3Client } from "@aws-sdk/client-s3";
-import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import {
+  CopyObjectCommand,
+  DeleteObjectCommand,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createObjectStorage,
+  S3_COPY_TIMEOUT_MS,
   S3_DELETE_TIMEOUT_MS,
   S3_PUT_TIMEOUT_MS,
 } from "../_internal/storage";
@@ -48,6 +53,26 @@ describe("S3Storage bounds every call", () => {
     expect(timeout).toHaveBeenCalledWith(S3_DELETE_TIMEOUT_MS);
     const [command, options] = send.mock.calls[0];
     expect(command).toBeInstanceOf(DeleteObjectCommand);
+    expect(options.abortSignal).toBe(timeout.mock.results[0].value);
+  });
+
+  it("passes copy an AbortSignal.timeout of S3_COPY_TIMEOUT_MS", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const { client, send } = fakeClient();
+
+    await createObjectStorage("bucket", client).copy(
+      "projects/p/a.webp",
+      "projects/q/b.webp"
+    );
+
+    expect(timeout).toHaveBeenCalledWith(S3_COPY_TIMEOUT_MS);
+    const [command, options] = send.mock.calls[0];
+    expect(command).toBeInstanceOf(CopyObjectCommand);
+    expect(command.input).toEqual({
+      Bucket: "bucket",
+      CopySource: "bucket/projects/p/a.webp",
+      Key: "projects/q/b.webp",
+    });
     expect(options.abortSignal).toBe(timeout.mock.results[0].value);
   });
 

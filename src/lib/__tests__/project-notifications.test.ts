@@ -1,12 +1,16 @@
+import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
+import { trickyText } from "#/test/shared/arbitraries";
 import {
   batchStatusChangeNotifications,
   commentNotifications,
+  projectDuplicatedNotification,
   projectsClaimedNotification,
   proposerReassignedNotification,
   softDeleteNotification,
   statusChangeNotification,
 } from "../project-notifications";
+import { PROJECT_STATUSES } from "../vocabularies";
 
 const project = {
   id: "p-1",
@@ -84,6 +88,84 @@ describe("statusChangeNotification", () => {
       "Nice work"
     );
     expect(row?.message).toBe("Status changed to approved.");
+  });
+});
+
+// In the title: the bell shows a row's title and time and never its message.
+describe("the offer to run an archived project again (#489)", () => {
+  it("rides the title of a single archive", () => {
+    const row = statusChangeNotification(project, "archived", "u-staff");
+    expect(row?.title).toBe(
+      "Your project 'Fish ladder telemetry' is now archived. To run it again, duplicate it as a draft."
+    );
+    expect(row?.message).toBe("Status changed to archived.");
+    expect(row?.link).toBe("/projects/p-1");
+  });
+
+  it("rides no other status", () => {
+    for (const status of PROJECT_STATUSES) {
+      const row = statusChangeNotification(project, status, "u-staff");
+      expect(row?.title.includes("duplicate it")).toBe(status === "archived");
+    }
+  });
+
+  it("reads the same on a batch row for one project", () => {
+    const [row] = batchStatusChangeNotifications(
+      [project],
+      "archived",
+      "u-staff",
+      "End of term."
+    );
+    expect(row.title).toBe(
+      "Your project 'Fish ladder telemetry' is now archived. To run it again, duplicate it as a draft."
+    );
+    expect(row.message).toBe("Status changed to archived: End of term.");
+  });
+
+  it("speaks of one of several on a batch row that counts them", () => {
+    const [row] = batchStatusChangeNotifications(
+      [project, { ...project, id: "p-2" }],
+      "archived",
+      "u-staff"
+    );
+    expect(row.title).toBe(
+      "2 of your projects were archived. To run one again, duplicate it as a draft."
+    );
+  });
+
+  it("goes to neither the actor nor a project with no proposer", () => {
+    expect(
+      statusChangeNotification(project, "archived", "u-proposer")
+    ).toBeNull();
+    expect(
+      statusChangeNotification(
+        { ...project, proposerId: null },
+        "archived",
+        "u-staff"
+      )
+    ).toBeNull();
+  });
+});
+
+describe("projectDuplicatedNotification", () => {
+  const copy = { ...project, id: "p-copy" };
+
+  it("tells the proposer, and links to the new draft", () => {
+    expect(projectDuplicatedNotification(copy, "u-staff")).toEqual({
+      link: "/projects/p-copy",
+      message: "Update it and submit it for review to run the project again.",
+      title:
+        "Staff duplicated your project 'Fish ladder telemetry' as a new draft",
+      type: "project_duplicated",
+      userId: "u-proposer",
+    });
+  });
+
+  it("tells neither the actor nor a project with no proposer", () => {
+    expect(projectDuplicatedNotification(copy, "u-proposer")).toBeNull();
+    expect(
+      projectDuplicatedNotification({ ...copy, proposerId: null }, "u-staff")
+    ).toBeNull();
   });
 });
 
@@ -232,7 +314,8 @@ describe("batchStatusChangeNotifications", () => {
       {
         userId: "u-a",
         type: "status_change",
-        title: "3 of your projects were archived",
+        title:
+          "3 of your projects were archived. To run one again, duplicate it as a draft.",
         message: "Status changed to archived.",
         link: "/my/projects",
       },
@@ -280,4 +363,47 @@ describe("batchStatusChangeNotifications", () => {
     );
     expect(row.message).toBe("Status changed to archived.");
   });
+});
+
+const ACTOR = "u-actor";
+// Three proposers besides the actor, so a batch usually holds both one with a
+// single project and one with several.
+const generatedBatch = fc.uniqueArray(
+  fc.record({
+    id: fc.uuid(),
+    proposerId: fc.constantFrom(null, ACTOR, "u-a", "u-b", "u-c"),
+    title: trickyText({ maxLength: 12 }),
+  }),
+  { maxLength: 7, selector: (row) => row.id }
+);
+
+describe("batchStatusChangeNotifications, on generated batches", () => {
+  test.prop([generatedBatch, fc.constantFrom("archived", "published")])(
+    "tells each proposer once, by title for one project and by count for more",
+    (batch, status) => {
+      const offer =
+        status === "archived"
+          ? ". To run one again, duplicate it as a draft."
+          : "";
+      const told = batch.filter((row) => row.proposerId !== ACTOR);
+      const expected = new Map(
+        told.flatMap(({ proposerId }) => {
+          if (!proposerId) {
+            return [];
+          }
+          const theirs = told.filter((row) => row.proposerId === proposerId);
+          const title =
+            theirs.length === 1
+              ? statusChangeNotification(theirs[0], status, ACTOR)?.title
+              : `${theirs.length} of your projects were ${status}${offer}`;
+          return [[proposerId, title] as const];
+        })
+      );
+      const rows = batchStatusChangeNotifications(batch, status, ACTOR);
+      expect(rows).toHaveLength(expected.size);
+      expect(new Map(rows.map((row) => [row.userId, row.title]))).toEqual(
+        expected
+      );
+    }
+  );
 });

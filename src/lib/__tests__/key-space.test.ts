@@ -1,3 +1,4 @@
+import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 import {
   assertOwnedKey,
@@ -5,6 +6,7 @@ import {
   inventoryImageKeys,
   projectImageKeys,
 } from "#/lib/_internal/storage";
+import { trickyText } from "#/test/shared/arbitraries";
 
 const spaces = [
   { build: projectImageKeys, name: "projectImageKeys" },
@@ -68,4 +70,36 @@ describe("assertOwnedKey", () => {
       "Invalid image"
     );
   });
+});
+
+/** A plain filename, half the time with one character it should not hold. */
+const filename = fc
+  .tuple(
+    fc.string({
+      maxLength: 6,
+      minLength: 1,
+      unit: fc.constantFrom("a", "Z", "0", "_", "-"),
+    }),
+    fc.oneof(
+      fc.constant(""),
+      fc.constantFrom("\n", "%", "%2F", "?", "#", "+", "/../", "\u{17F}"),
+      trickyText({ maxLength: 1 })
+    ),
+    fc.boolean()
+  )
+  .map(([name, odd, last]) =>
+    last ? `${name}.webp${odd}` : `${name}${odd}.webp`
+  );
+
+describe("KeySpace.owns, on generated filenames", () => {
+  // `S3Storage.copy` puts an owned key into `CopySource` unencoded (#489).
+  test.prop([fc.uuid(), filename])(
+    "owns no key that needs encoding",
+    (id, name) => {
+      const space = projectImageKeys(id);
+      const key = `${space.prefix}${name}`;
+      const encoded = key.split("/").map(encodeURIComponent).join("/");
+      expect(space.owns(key) && encoded !== key).toBe(false);
+    }
+  );
 });

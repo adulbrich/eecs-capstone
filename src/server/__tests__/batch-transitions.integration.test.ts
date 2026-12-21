@@ -118,10 +118,14 @@ describe("batchTransitionAs", () => {
     const bell = await bellFor([many.id, one.id, admin.id]);
     expect(bell.map((n) => [n.userId, n.title, n.link]).sort()).toEqual(
       [
-        [many.id, "2 of your projects were archived", "/my/projects"],
+        [
+          many.id,
+          "2 of your projects were archived. To run one again, duplicate it as a draft.",
+          "/my/projects",
+        ],
         [
           one.id,
-          `Your project '${batch[2].title}' is now archived`,
+          `Your project '${batch[2].title}' is now archived. To run it again, duplicate it as a draft.`,
           `/projects/${batch[2].id}`,
         ],
       ].sort()

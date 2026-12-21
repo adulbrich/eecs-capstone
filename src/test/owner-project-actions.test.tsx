@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("#/server/projects", () => ({
+  duplicateProject: vi.fn(),
   hardDeleteProject: vi.fn(),
   returnToDraft: vi.fn(),
   submitProject: vi.fn(),
@@ -29,6 +30,11 @@ vi.mock("@tanstack/react-router", () => ({
       {children}
     </a>
   ),
+  useRouter: () => ({
+    clearCache: vi.fn(),
+    latestLocation: { pathname: "/projects/p" },
+    navigate: vi.fn(),
+  }),
 }));
 
 import type { ProposerPrompt } from "#/components/owner-project-actions";
@@ -55,11 +61,14 @@ function renderBlock(
   status: string,
   changeRequest: string | null = null,
   onChanged: () => Promise<void> = () => Promise.resolve(),
-  proposerPrompt: ProposerPrompt | null = null
+  proposerPrompt: ProposerPrompt | null = null,
+  canDuplicate = false
 ) {
   return render(
     <OwnerProjectActions
+      canDuplicate={canDuplicate}
       changeRequest={changeRequest}
+      copies={[]}
       onChanged={onChanged}
       project={{ id: ID, status }}
       proposerPrompt={proposerPrompt}
@@ -101,6 +110,30 @@ describe("OwnerProjectActions", () => {
   it("renders nothing for a status with no owner action", () => {
     const { container } = renderBlock("approved");
     expect(container.firstChild).toBeNull();
+  });
+
+  // The box used to be empty on these two, which left the proposer of an
+  // archived project with no way to run it again (#489).
+  it.each(["published", "archived"])(
+    "offers the duplicate, and nothing else, on a project that is %s",
+    (status) => {
+      renderBlock(status, null, undefined, null, true);
+      expect(
+        screen.getByText(/To run this project again, duplicate it/u)
+      ).toBeDefined();
+      expect(
+        screen.getAllByRole("button").map((button) => button.textContent)
+      ).toEqual(["Duplicate as draft"]);
+    }
+  );
+
+  it("offers the proposer no email box: nobody is told", () => {
+    renderBlock("archived", null, undefined, null, true);
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate as draft" }));
+    expect(
+      screen.getByRole("dialog", { name: "Duplicate as a new draft?" })
+    ).toBeDefined();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   // The refresh is what the button is about to be re-enabled over, so the
