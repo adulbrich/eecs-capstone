@@ -137,8 +137,7 @@ const SEND_FAILED = "Could not send a code. Try again.";
  * where it is; one after a send (the cookie check) still restarted the wait.
  */
 type CodeRequest =
-  | { sent: false; refusal: string }
-  | { sent: true; refusal: string | null };
+  { sent: false; refusal: string } | { sent: true; refusal: string | null };
 
 /** Written and read back to find out whether this browser keeps cookies. */
 const COOKIE_PROBE = "capstone_cookie_probe";

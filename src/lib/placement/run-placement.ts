@@ -1,8 +1,7 @@
 import type { PlacementInput, PlacementResult } from "#/lib/placement/types";
 
 type WorkerReply =
-  | { ok: true; result: PlacementResult }
-  | { ok: false; message: string };
+  { ok: true; result: PlacementResult } | { ok: false; message: string };
 
 /**
  * Runs one placement in a fresh Web Worker, so the page stays responsive

@@ -640,9 +640,7 @@ Create `src/lib/project-visibility.ts`:
 
 ```ts
 export type Viewer =
-  | { id: string; role: string | null | undefined }
-  | null
-  | undefined;
+  { id: string; role: string | null | undefined } | null | undefined;
 
 export type VisibleProject = {
   id: string;

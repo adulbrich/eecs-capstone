@@ -716,11 +716,7 @@ Create `src/lib/markdown-toolbar.ts`:
  * value would discard undo history on every toolbar click.
  */
 export type ToolbarAction =
-  | "bold"
-  | "italic"
-  | "bulletList"
-  | "numberedList"
-  | "link";
+  "bold" | "italic" | "bulletList" | "numberedList" | "link";
 
 export interface EditorState {
   selectionEnd: number;

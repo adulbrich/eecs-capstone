@@ -3135,12 +3135,7 @@ import {
 import { ViewToggle } from "./view-toggle";
 
 type StatusFilter =
-  | "available"
-  | "requested"
-  | "reserved"
-  | "checked_out"
-  | "maintenance"
-  | null;
+  "available" | "requested" | "reserved" | "checked_out" | "maintenance" | null;
 
 type Props = {
   q: string;
