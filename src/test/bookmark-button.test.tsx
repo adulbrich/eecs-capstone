@@ -436,6 +436,10 @@ describe("BookmarkButton under any interleaving", () => {
         cleanup();
         server = null;
       }
-    }
+    },
+    // A hundred runs take under 2 s alone and exceed the default 5 s beside
+    // other suites. A property past its limit keeps running, and its `cleanup`
+    // unmounts whatever the tests after it rendered.
+    30_000
   );
 });
