@@ -1863,3 +1863,90 @@ cannot be, so read it as a summary and not as the contract.
 - `.github/workflows/deploy.yml` manual deploy workflow.
 - `scripts/migrate.mjs` production migration runner.
 - `scripts/promote-admin.mjs` first-admin bootstrap.
+
+## 10. Read-only AWS access for AI agents
+
+Optional developer tooling: the app and the deploy do not use it. The AWS MCP server
+lets a coding agent call AWS, and it should do that as `capstone-agent-readonly`,
+never as an administrator. The role was created by hand and Terraform does not
+manage it.
+
+**What it can reach.** The role has the AWS `ReadOnlyAccess` managed policy and one
+inline policy, `deny-secrets`. It can read production logs, configuration and S3
+objects, including uploads and the access logs that hold visitor addresses
+(ADR-0036). The deny is load-bearing: the Terraform state in
+`eecs-capstone-tfstate` holds the generated database password and auth secret in
+plain text, and `ReadOnlyAccess` alone would read it, along with SSM parameter
+values. Add any new bucket or store that holds secrets to the deny.
+
+**Who can assume it.** Only an IAM Identity Center session with the
+`OSUAdministratorAccess` permission set in this account. Anyone holding that set
+can.
+
+The deny binds this role only. An agent that runs the CLI with an administrator
+profile still has administrator access.
+
+### Create the role
+
+Needed once per account. `<admin>` is a CLI profile with IAM write access. Copy the
+exact path of the permission set's role from
+`aws iam list-roles --profile <admin>`: it includes the Identity Center Region unless
+that is `us-east-1`.
+
+```bash
+aws iam create-role --profile <admin> --role-name capstone-agent-readonly \
+  --assume-role-policy-document '{
+    "Version": "2012-10-17",
+    "Statement": [{
+      "Effect": "Allow",
+      "Principal": {"AWS": "arn:aws:iam::<account-id>:root"},
+      "Action": "sts:AssumeRole",
+      "Condition": {"ArnLike": {"aws:PrincipalArn": "arn:aws:iam::<account-id>:role/aws-reserved/sso.amazonaws.com/<sso-region>/AWSReservedSSO_OSUAdministratorAccess_*"}}
+    }]
+  }'
+
+aws iam attach-role-policy --profile <admin> --role-name capstone-agent-readonly \
+  --policy-arn arn:aws:iam::aws:policy/ReadOnlyAccess
+
+aws iam put-role-policy --profile <admin> --role-name capstone-agent-readonly \
+  --policy-name deny-secrets --policy-document '{
+    "Version": "2012-10-17",
+    "Statement": [
+      {"Effect": "Deny", "Action": "s3:GetObject*", "Resource": "arn:aws:s3:::eecs-capstone-tfstate/*"},
+      {"Effect": "Deny", "Action": ["secretsmanager:GetSecretValue", "secretsmanager:BatchGetSecretValue", "ssm:GetParameter*"], "Resource": "*"}
+    ]
+  }'
+```
+
+### Set up a machine
+
+Sign in to the console with the permission set, then make an `agent-readonly` profile
+that assumes the role from that login:
+
+```bash
+aws login --profile agent-toolkit --region us-west-2
+aws configure set role_arn arn:aws:iam::<account-id>:role/capstone-agent-readonly --profile agent-readonly
+aws configure set source_profile agent-toolkit --profile agent-readonly
+aws configure set region us-west-2 --profile agent-readonly
+```
+
+Add the server to your agent for this repo only. In Claude Code, from the checkout:
+
+```bash
+claude mcp add-json aws-mcp '{"type":"stdio","command":"uvx","args":["mcp-proxy-for-aws-cli@latest","https://aws-mcp.us-east-1.api.aws/mcp"],"env":{"AWS_MCP_PROXY_PROFILES":"agent-readonly"}}' --scope local
+```
+
+Do not use `aws configure agent-toolkit` for this. It installs for your whole user
+account, and the server entry it writes names no profile, so it takes whatever
+`AWS_PROFILE` is set to.
+
+Start a new agent session and ask it for the caller identity through the AWS MCP
+server. The ARN must name `capstone-agent-readonly`.
+
+### Remove the role
+
+```bash
+aws iam delete-role-policy --profile <admin> --role-name capstone-agent-readonly --policy-name deny-secrets
+aws iam detach-role-policy --profile <admin> --role-name capstone-agent-readonly --policy-arn arn:aws:iam::aws:policy/ReadOnlyAccess
+aws iam delete-role --profile <admin> --role-name capstone-agent-readonly
+```
