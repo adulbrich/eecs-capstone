@@ -1260,6 +1260,26 @@ WHERE notes LIKE '%Imported from the legacy portal%'
 GROUP BY status ORDER BY status;
 ```
 
+### 7a.9 Redirecting the old portal here
+
+Turn this on only after the last legacy import, 7a.7 and 7a.8 included. It takes
+the old portal offline: every page under `/capstone/submission/` stops
+answering, for proposers and staff alike, and what 7a.7 left there can then be
+read only from its database.
+
+The rule goes in the old server's `.htaccess`, outside this repo. It has not
+been tested on that server:
+
+```apache
+RedirectMatch 302 ^/capstone/submission/ https://capstone.eecs.oregonstate.edu/?from=old-portal
+```
+
+Every old URL lands on the home page. There is no map from an old project to its
+page here. `?from=old-portal` is what makes the home page show the card that
+says the portal moved and to sign in with the same email address, so keep the
+value exact: any other shows the plain page. It is a 302 because browsers cache
+a 301, which would outlive the rule if it had to come off again.
+
 ---
 
 ## 8. Routine operations

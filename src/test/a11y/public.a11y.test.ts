@@ -53,6 +53,33 @@ test("@smoke home page", async ({ page }) => {
   await checkA11y(page);
 });
 
+// Where the old portal's redirect lands. The card is a note above the hero, and
+// its one way out leaves no history entry behind.
+test("@smoke home page, arriving from the old portal", async ({ page }) => {
+  await page.goto("/privacy");
+  await page.goto("/?from=old-portal");
+  await waitForHydration(page);
+  const card = page.getByRole("note");
+  await expect(card).toContainText("The project portal has moved here.");
+  await expect(card.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/sign-in?redirect=%2Fmy%2Fprojects"
+  );
+  await expectUnderlinedAtRest(card.getByRole("link", { name: /@/u }));
+  await checkA11y(page);
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(card.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await checkA11y(page);
+
+  await card.getByRole("button", { name: "Dismiss" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/u);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/privacy$/u);
+});
+
 test("@smoke sign-in page", async ({ page }) => {
   await page.goto("/sign-in");
   // The page-level privacy notice is a link in muted running text (#586).

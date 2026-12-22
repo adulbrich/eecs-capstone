@@ -7,10 +7,10 @@ import { brand } from "#/lib/brand";
  * "who shows the support address" is a grep for this name rather than a
  * sentence in QUIRKS to keep true.
  *
- * Underlined at rest, because both of its homes are running text: the
- * destructive prose of the OAuth error banner, where the brand color is about
- * 1.07:1 against the words around it, and a privacy policy paragraph
- * (UI-CONVENTIONS, "A link inside running text").
+ * Underlined at rest, because every one of its homes is running text. The
+ * worst case is the destructive prose of the OAuth error banner, where the
+ * brand color is about 1.07:1 against the words around it (UI-CONVENTIONS, "A
+ * link inside running text").
  */
 export function SupportEmailLink() {
   return (
