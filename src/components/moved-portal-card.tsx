@@ -9,8 +9,9 @@ import { Card } from "./ui/card";
  * moved, and their projects follow their email address. The home page shows it
  * for `?from=old-portal` only (DEPLOYMENT.md, 7a.9).
  *
- * "Missing one?" covers the projects an admin filed for a partner. Those carry
- * the admin's address, so no sign-in of the partner's brings them up.
+ * "Missing one?" covers what a sign-in cannot bring up: a project an admin
+ * filed for a partner, which carries the admin's address, and the drafts and
+ * rejected proposals the import left behind (DEPLOYMENT.md, 7a.7).
  */
 export function MovedPortalCard({
   onDismiss,
@@ -41,7 +42,7 @@ export function MovedPortalCard({
             </span>
           </p>
         </div>
-        <Button asChild>
+        <Button asChild size="sm">
           {signedIn ? (
             <Link to="/my/projects">My Projects</Link>
           ) : (

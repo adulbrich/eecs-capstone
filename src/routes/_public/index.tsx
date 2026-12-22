@@ -26,10 +26,16 @@ export const Route = createFileRoute("/_public/")({
   loaderDeps: ({ search }) => ({ from: search.from }),
   // The session is read here, not with `useSignedIn`, so the served page
   // already knows: that hook reads signed out until it mounts, and would offer
-  // "Sign in" to somebody who is. Only for a visitor the card is shown to.
-  loader: async ({ deps }) => ({
-    signedIn: deps.from === "old-portal" && Boolean((await getSession())?.user),
-  }),
+  // "Sign in" to somebody who is. Only for a visitor the card is shown to. A
+  // failed read counts as signed out: this page needs the database for nothing
+  // else, so a card is no reason for it to fail.
+  loader: async ({ deps }) => {
+    if (deps.from !== "old-portal") {
+      return { signedIn: false };
+    }
+    const session = await getSession().catch(() => null);
+    return { signedIn: Boolean(session?.user) };
+  },
   component: Home,
 });
 

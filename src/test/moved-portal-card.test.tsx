@@ -105,6 +105,12 @@ describe("the moved-portal card on the home page", () => {
     ).toBe("/my/projects");
   });
 
+  it("still renders the page when the session cannot be read", async () => {
+    getSession.mockRejectedValue(new Error("no database"));
+    await open("/?from=old-portal");
+    expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
+  });
+
   it.each([
     "/",
     "/?from=somewhere-else",
