@@ -397,6 +397,8 @@ test("the bell, open", async ({ page }) => {
   // long to wrap is cut off inside the message rather than spilling out.
   const overflowing = await popover
     .getByRole("button")
+    // A row is the button that holds a `time`; "Mark all read" holds none,
+    // and a row's accessible name is its whole text, so no name picks rows.
     .filter({ has: page.locator("time") })
     .evaluateAll((rows) =>
       rows

@@ -48,6 +48,12 @@ describe("formatDayWords", () => {
     ).toBe("Saturday, 12:00 PM");
   });
 
+  it("counts in the runtime's own zone when given none, without naming it", () => {
+    const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const at = new Date("2026-12-20T23:59:00Z");
+    expect(formatDayWords(at, NOW)).toBe(formatDayWords(at, NOW, own));
+  });
+
   it("gives a time ahead of the clock today's words or a date, never a weekday", () => {
     expect(formatDayWords(new Date("2026-12-21T21:45:00Z"), NOW, LA)).toBe(
       "Today, 1:45 PM"

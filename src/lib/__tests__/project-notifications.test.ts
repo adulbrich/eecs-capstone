@@ -448,3 +448,37 @@ describe("batchStatusChangeNotifications, messages on generated batches", () => 
     }
   );
 });
+
+describe("statusChangeNotification, on generated input", () => {
+  const someone = fc.constantFrom("u-a", "u-b", "u-staff");
+  test.prop([
+    fc.record({
+      id: fc.uuid(),
+      proposerId: fc.option(someone, { nil: null }),
+      title: trickyText({ maxLength: 8 }),
+    }),
+    fc.constantFrom(...PROJECT_STATUSES),
+    someone,
+    fc.oneof(
+      fc.constantFrom(undefined, "", "   ", "a\n\nb"),
+      trickyText({ maxLength: 12 })
+    ),
+  ])(
+    "writes the trimmed comment on changes requested, the offer on archive, and otherwise nothing",
+    (row, status, actor, note) => {
+      const notice = statusChangeNotification(row, status, actor, note);
+      expect(notice === null).toBe(!row.proposerId || row.proposerId === actor);
+      if (!notice) {
+        return;
+      }
+      let expected = "";
+      if (status === "archived") {
+        expected = "To run it again, duplicate it as a draft.";
+      }
+      if (status === "changes_requested" && note?.trim()) {
+        expected = note.trim();
+      }
+      expect(notice.message).toBe(expected);
+    }
+  );
+});

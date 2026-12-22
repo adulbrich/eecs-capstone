@@ -1,5 +1,8 @@
+import { fc, test } from "@fast-check/vitest";
 import { describe, expect, it } from "vitest";
 import type { ItemStatus } from "#/lib/vocabularies";
+import { INVENTORY_ITEM_STATUSES } from "#/lib/vocabularies";
+import { trickyText } from "#/test/shared/arbitraries";
 import {
   customLineNotification,
   notificationFor,
@@ -140,7 +143,13 @@ describe("notificationFor", () => {
     );
     expect(byDay?.emailMessage).toContain("Pick up by Oct 28, 2026.");
     expect(byDay?.emailMessage).toContain("If this time doesn't work");
-    expect(byDay?.message).toContain("Pick up by Oct 28, 2026.");
+    // The title says the day, so the bell does not say it again (#957).
+    expect(byDay?.title).toBe(
+      "Reserved: Oculus Quest 3. Pick up by Oct 28, 2026."
+    );
+    expect(byDay?.message).toBe(
+      "If this time doesn't work, email capstone@oregonstate.edu."
+    );
 
     const noDeadline = notificationFor(
       item,
@@ -536,4 +545,68 @@ describe("customLineNotification", () => {
     expect(row.message).toBe("Out of budget this term");
     expect(row.link).toBe("/my/items?filter=closed");
   });
+});
+
+const someId = fc.option(fc.constantFrom("u", "v", ""), { nil: null });
+const someDay = fc.option(
+  fc.date({
+    max: new Date("2099-01-01T00:00:00Z"),
+    min: new Date("2007-01-01T00:00:00Z"),
+    noInvalidDate: true,
+  }),
+  { nil: null }
+);
+const someStatus = fc.constantFrom(...INVENTORY_ITEM_STATUSES);
+const someText = fc.option(trickyText({ maxLength: 20 }), { nil: null });
+
+describe("notificationFor, on generated transitions", () => {
+  test.prop([
+    fc.record({
+      currentHolderEmail: someId,
+      currentHolderId: someId,
+      currentRequestItemId: someId,
+      id: fc.constant("i-1"),
+      name: fc.constant("Oculus Quest 3"),
+      status: someStatus,
+    }),
+    fc.record({
+      comment: someText,
+      dueAt: someDay,
+      nextStatus: someStatus,
+      pickupBy: someDay,
+      pickupFrom: someDay,
+      pickupNote: someText,
+      pickupPlace: someText,
+      requestItemId: someId,
+    }),
+    fc.option(fc.record({ accountId: someId, email: someId }), { nil: null }),
+    fc.option(
+      fc.record({
+        outcome: fc.constantFrom("rejected", "cancelled"),
+        requesterEmail: someId,
+        requesterId: someId,
+      }),
+      { nil: null }
+    ),
+    fc.option(fc.constant("capstone@oregonstate.edu"), { nil: null }),
+  ])(
+    "writes a bell row of bell fields only, whose message repeats no title's pickup day",
+    (prev, input, holder, closed, inbox) => {
+      const notice = notificationFor(prev, input, holder, closed, inbox);
+      const row = toNotificationRow(notice);
+      expect(row === null).toBe(!notice?.recipient.accountId);
+      if (row) {
+        expect(Object.keys(row).sort()).toEqual([
+          "link",
+          "message",
+          "title",
+          "type",
+          "userId",
+        ]);
+      }
+      if (notice?.title.includes("Pick up by")) {
+        expect(notice.message).not.toContain("Pick up by");
+      }
+    }
+  );
 });

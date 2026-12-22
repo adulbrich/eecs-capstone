@@ -6,6 +6,10 @@
  * default, so "Today" means the reader's today. A time ahead of `now`, from a
  * clock running fast, is today's or a date, never a weekday.
  *
+ * The default is the runtime's own zone, left unnamed: a browser that cannot
+ * tell its zone resolves it to "Etc/Unknown", which `Intl.DateTimeFormat`
+ * refuses when it is passed back, and the bell's effect would throw.
+ *
  * English, the app's only language, and pure: the caller passes `now`.
  */
 
@@ -28,8 +32,8 @@ const MONTHS = [
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 
-function formatIn(timeZone: string): Intl.DateTimeFormat {
-  let format = formats.get(timeZone);
+function formatIn(timeZone: string | undefined): Intl.DateTimeFormat {
+  let format = formats.get(timeZone ?? "");
   if (!format) {
     format = new Intl.DateTimeFormat("en-US", {
       day: "numeric",
@@ -41,7 +45,7 @@ function formatIn(timeZone: string): Intl.DateTimeFormat {
       weekday: "long",
       year: "numeric",
     });
-    formats.set(timeZone, format);
+    formats.set(timeZone ?? "", format);
   }
   return format;
 }
@@ -55,7 +59,7 @@ interface Moment {
   year: number;
 }
 
-function momentOf(instant: Date, timeZone: string): Moment {
+function momentOf(instant: Date, timeZone: string | undefined): Moment {
   const parts = Object.fromEntries(
     formatIn(timeZone)
       .formatToParts(instant)
@@ -70,11 +74,7 @@ function momentOf(instant: Date, timeZone: string): Moment {
   };
 }
 
-export function formatDayWords(
-  at: Date,
-  now: Date,
-  timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone
-): string {
+export function formatDayWords(at: Date, now: Date, timeZone?: string): string {
   const then = momentOf(at, timeZone);
   const today = momentOf(now, timeZone);
   const daysAgo =

@@ -212,11 +212,7 @@ export function notificationFor(
       // The day in the office's zone, not the server's: a window ending at
       // 7 pm in Corvallis is already tomorrow in UTC.
       const day = formatPickupWindow(null, input.pickupBy);
-      const [approved, ...terms] = reservedParagraphs(
-        prev.name,
-        input,
-        staffInbox
-      );
+      const words = reservedWords(prev.name, input, staffInbox);
       return {
         recipient,
         type: "inventory_request_approved",
@@ -224,9 +220,19 @@ export function notificationFor(
           ? `Reserved: ${prev.name}. Pick up by ${day}.`
           : `Reserved: ${prev.name}.`,
         // The bell's two lines go to the terms, one to a line; the title
-        // already says the request was approved.
-        message: terms.join("\n"),
-        emailMessage: [approved, ...terms].join("\n\n"),
+        // already says the request was approved, and its pickup day.
+        message: [words.window, words.place, words.note, words.contact]
+          .filter((line) => line !== null)
+          .join("\n"),
+        emailMessage: [
+          words.approved,
+          words.when,
+          words.place,
+          words.note,
+          words.contact,
+        ]
+          .filter((paragraph) => paragraph !== null)
+          .join("\n\n"),
         link: "/my/items?filter=open",
       };
     }
@@ -270,34 +276,28 @@ export function notificationFor(
 
 /**
  * A reservation's body, one paragraph per thing the holder acts on: that it
- * was approved, the window, where to go, the note verbatim, and who to write
- * to when the time does not suit. The email sends them all; the bell, under a
- * title that already says it was reserved, all but the first. `/my/items`
- * shows the same terms from the stored columns.
+ * was approved, when, where to go, the note verbatim, and who to write to when
+ * the time does not suit. The email sends them all. The bell, under a title
+ * that already says it was reserved and its pickup day, leaves out the
+ * approval and `when` unless it is a window, whose hours the title lacks.
+ * `/my/items` shows the same terms from the stored columns.
  */
-function reservedParagraphs(
+function reservedWords(
   name: string,
   input: TransitionNotice,
   staffInbox: string | null
-): string[] {
+) {
   const when = pickupPhrase(input.pickupFrom, input.pickupBy);
-  const place = input.pickupPlace?.trim();
-  const note = input.pickupNote?.trim();
-  const paragraphs = [`Your request for ${name} was approved.`];
-  if (when) {
-    paragraphs.push(`${when}.`);
-  }
-  if (place) {
-    paragraphs.push(`Where to pick up: ${place}`);
-  }
-  if (note) {
-    paragraphs.push(note);
-  }
-  const contact = when ? pickupContactSentence(staffInbox) : null;
-  if (contact) {
-    paragraphs.push(contact);
-  }
-  return paragraphs;
+  return {
+    approved: `Your request for ${name} was approved.`,
+    contact: when ? pickupContactSentence(staffInbox) : null,
+    note: input.pickupNote?.trim() || null,
+    place: input.pickupPlace?.trim()
+      ? `Where to pick up: ${input.pickupPlace.trim()}`
+      : null,
+    when: when ? `${when}.` : null,
+    window: when && input.pickupFrom ? `${when}.` : null,
+  };
 }
 
 /**
