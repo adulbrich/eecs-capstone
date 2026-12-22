@@ -610,3 +610,43 @@ describe("notificationFor, on generated transitions", () => {
     }
   );
 });
+
+describe("a reservation's notice, on generated terms", () => {
+  const day = fc.date({
+    max: new Date("2099-01-01T00:00:00Z"),
+    min: new Date("2007-01-01T00:00:00Z"),
+    noInvalidDate: true,
+  });
+  test.prop([
+    fc.option(day, { freq: 2, nil: null }),
+    fc.option(day, { freq: 2, nil: null }),
+    someText,
+    someText,
+    fc.option(fc.constant("capstone@oregonstate.edu"), { nil: null }),
+  ])(
+    "says the pickup day once in the bell, and every term in the email",
+    (pickupFrom, pickupBy, pickupPlace, pickupNote, inbox) => {
+      const notice = notificationFor(
+        { ...item, status: "available" },
+        {
+          nextStatus: "reserved",
+          pickupBy,
+          pickupFrom,
+          pickupNote,
+          pickupPlace,
+        },
+        { accountId: "u-holder", email: null },
+        null,
+        inbox
+      );
+      const said = `${notice?.title}\n${notice?.message}`;
+      expect(said.split("Pick up by").length - 1).toBe(pickupBy ? 1 : 0);
+      expect(
+        notice?.emailMessage?.startsWith(
+          "Your request for Oculus Quest 3 was approved."
+        )
+      ).toBe(true);
+      expect(notice?.message).not.toContain("was approved");
+    }
+  );
+});
