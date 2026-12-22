@@ -8,7 +8,9 @@
  *
  * The default is the runtime's own zone, left unnamed: a browser that cannot
  * tell its zone resolves it to "Etc/Unknown", which `Intl.DateTimeFormat`
- * refuses when it is passed back, and the bell's effect would throw.
+ * refuses when it is passed back, and the bell's effect would throw. Built
+ * per call, not cached, so a reader whose zone changes sees it on the bell's
+ * next opening, as `toLocaleString` did.
  *
  * English, the app's only language, and pure: the caller passes `now`.
  */
@@ -30,24 +32,17 @@ const MONTHS = [
   "Dec",
 ];
 
-const formats = new Map<string, Intl.DateTimeFormat>();
-
 function formatIn(timeZone: string | undefined): Intl.DateTimeFormat {
-  let format = formats.get(timeZone ?? "");
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", {
-      day: "numeric",
-      hour: "numeric",
-      hour12: true,
-      minute: "2-digit",
-      month: "numeric",
-      timeZone,
-      weekday: "long",
-      year: "numeric",
-    });
-    formats.set(timeZone ?? "", format);
-  }
-  return format;
+  return new Intl.DateTimeFormat("en-US", {
+    day: "numeric",
+    hour: "numeric",
+    hour12: true,
+    minute: "2-digit",
+    month: "numeric",
+    timeZone,
+    weekday: "long",
+    year: "numeric",
+  });
 }
 
 interface Moment {

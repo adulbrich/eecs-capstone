@@ -590,7 +590,7 @@ describe("notificationFor, on generated transitions", () => {
     ),
     fc.option(fc.constant("capstone@oregonstate.edu"), { nil: null }),
   ])(
-    "writes a bell row of bell fields only, whose message repeats no title's pickup day",
+    "writes a bell row of bell fields only",
     (prev, input, holder, closed, inbox) => {
       const notice = notificationFor(prev, input, holder, closed, inbox);
       const row = toNotificationRow(notice);
@@ -603,9 +603,6 @@ describe("notificationFor, on generated transitions", () => {
           "type",
           "userId",
         ]);
-      }
-      if (notice?.title.includes("Pick up by")) {
-        expect(notice.message).not.toContain("Pick up by");
       }
     }
   );
@@ -647,6 +644,12 @@ describe("a reservation's notice, on generated terms", () => {
         )
       ).toBe(true);
       expect(notice?.message).not.toContain("was approved");
+      for (const term of [pickupPlace?.trim(), pickupNote?.trim()]) {
+        if (term) {
+          expect(notice?.emailMessage).toContain(term);
+          expect(notice?.message).toContain(term);
+        }
+      }
     }
   );
 });

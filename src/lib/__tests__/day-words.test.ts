@@ -1,5 +1,5 @@
 import { fc, test } from "@fast-check/vitest";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatDayWords } from "#/lib/day-words";
 
 const LA = "America/Los_Angeles";
@@ -48,10 +48,31 @@ describe("formatDayWords", () => {
     ).toBe("Saturday, 12:00 PM");
   });
 
-  it("counts in the runtime's own zone when given none, without naming it", () => {
-    const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const at = new Date("2026-12-20T23:59:00Z");
-    expect(formatDayWords(at, NOW)).toBe(formatDayWords(at, NOW, own));
+  describe("with no zone given", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("counts in the runtime's own zone", () => {
+      const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const at = new Date("2026-12-20T23:59:00Z");
+      expect(formatDayWords(at, NOW)).toBe(formatDayWords(at, NOW, own));
+    });
+
+    it("does not name a zone the runtime resolves as Etc/Unknown", () => {
+      // What a browser that cannot tell its zone reports. Passed back to
+      // `Intl.DateTimeFormat` it throws a RangeError, in the bell's effect.
+      const resolved = Intl.DateTimeFormat.prototype.resolvedOptions;
+      vi.spyOn(
+        Intl.DateTimeFormat.prototype,
+        "resolvedOptions"
+      ).mockImplementation(function (this: Intl.DateTimeFormat) {
+        return { ...resolved.call(this), timeZone: "Etc/Unknown" };
+      });
+      expect(() =>
+        formatDayWords(new Date("2026-12-20T23:59:00Z"), NOW)
+      ).not.toThrow();
+    });
   });
 
   it("gives a time ahead of the clock today's words or a date, never a weekday", () => {

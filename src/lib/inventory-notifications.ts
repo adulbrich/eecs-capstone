@@ -212,27 +212,15 @@ export function notificationFor(
       // The day in the office's zone, not the server's: a window ending at
       // 7 pm in Corvallis is already tomorrow in UTC.
       const day = formatPickupWindow(null, input.pickupBy);
-      const words = reservedWords(prev.name, input, staffInbox);
+      const text = reservedText(prev.name, input, staffInbox);
       return {
         recipient,
         type: "inventory_request_approved",
         title: day
           ? `Reserved: ${prev.name}. Pick up by ${day}.`
           : `Reserved: ${prev.name}.`,
-        // The bell's two lines go to the terms, one to a line; the title
-        // already says the request was approved, and its pickup day.
-        message: [words.window, words.place, words.note, words.contact]
-          .filter((line) => line !== null)
-          .join("\n"),
-        emailMessage: [
-          words.approved,
-          words.when,
-          words.place,
-          words.note,
-          words.contact,
-        ]
-          .filter((paragraph) => paragraph !== null)
-          .join("\n\n"),
+        message: text.bell,
+        emailMessage: text.email,
         link: "/my/items?filter=open",
       };
     }
@@ -277,26 +265,36 @@ export function notificationFor(
 /**
  * A reservation's body, one paragraph per thing the holder acts on: that it
  * was approved, when, where to go, the note verbatim, and who to write to when
- * the time does not suit. The email sends them all. The bell, under a title
- * that already says it was reserved and its pickup day, leaves out the
- * approval and `when` unless it is a window, whose hours the title lacks.
- * `/my/items` shows the same terms from the stored columns.
+ * the time does not suit. The email sends them all. The bell's two lines go
+ * to the terms, one to a line, under a title that already says it was
+ * reserved and its pickup day: so no approval, and `when` only for a window,
+ * whose hours the title lacks. `/my/items` shows the same terms from the
+ * stored columns.
  */
-function reservedWords(
+function reservedText(
   name: string,
   input: TransitionNotice,
   staffInbox: string | null
-) {
-  const when = pickupPhrase(input.pickupFrom, input.pickupBy);
+): { bell: string; email: string } {
+  const phrase = pickupPhrase(input.pickupFrom, input.pickupBy);
+  const when = phrase ? `${phrase}.` : null;
+  const place = input.pickupPlace?.trim();
+  const where = place ? `Where to pick up: ${place}` : null;
+  const note = input.pickupNote?.trim() || null;
+  const contact = phrase ? pickupContactSentence(staffInbox) : null;
+  const present = (parts: (string | null)[]) =>
+    parts.filter((part) => part !== null);
   return {
-    approved: `Your request for ${name} was approved.`,
-    contact: when ? pickupContactSentence(staffInbox) : null,
-    note: input.pickupNote?.trim() || null,
-    place: input.pickupPlace?.trim()
-      ? `Where to pick up: ${input.pickupPlace.trim()}`
-      : null,
-    when: when ? `${when}.` : null,
-    window: when && input.pickupFrom ? `${when}.` : null,
+    bell: present([input.pickupFrom ? when : null, where, note, contact]).join(
+      "\n"
+    ),
+    email: present([
+      `Your request for ${name} was approved.`,
+      when,
+      where,
+      note,
+      contact,
+    ]).join("\n\n"),
   };
 }
 
