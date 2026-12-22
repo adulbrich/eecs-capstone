@@ -106,6 +106,20 @@ test("projects list, signed in, with bookmark controls", async ({ page }) => {
   await checkA11y(page);
 });
 
+// Read off the response rather than the page: the card must not offer a sign-in
+// to somebody signed in even before the page hydrates, which is why the route
+// asks for the session in its loader.
+test("@smoke home page from the old portal, signed in", async ({ page }) => {
+  const served = await page.goto("/?from=old-portal");
+  const html = await served?.text();
+  expect(html).toContain("The project portal has moved here.");
+  expect(html).not.toContain("Sign in with the same email address");
+  await expect(
+    page.getByRole("note").getByRole("link", { name: "My Projects" })
+  ).toHaveAttribute("href", "/my/projects");
+  await checkA11y(page);
+});
+
 /**
  * A rendered `<button>` and an `asChild` `<Link>` of the same variant and size
  * read the same at rest, on hover and on focus (UI-CONVENTIONS, "A variant

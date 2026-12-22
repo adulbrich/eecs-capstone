@@ -1,7 +1,10 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { BookOpen, Package } from "lucide-react";
 import type { ReactNode } from "react";
+import { z } from "zod";
+import { MovedPortalCard } from "#/components/moved-portal-card";
 import { Button } from "#/components/ui/button";
+import { getSession } from "#/lib/auth-guards";
 import { brand } from "#/lib/brand";
 import {
   PROJECT_STATUS_DESCRIPTION,
@@ -9,10 +12,30 @@ import {
   PROJECT_STATUSES_IN_DISPLAY_ORDER,
 } from "#/lib/project-workflow";
 
+const searchSchema = z.object({
+  // Set by the old portal's redirect (DEPLOYMENT.md, 7a.9). Any other value
+  // reads as absent, which is the plain page.
+  from: z.literal("old-portal").optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/_public/")({
+  validateSearch: searchSchema,
   head: () => ({
     meta: [{ title: `${brand.institutionName} ${brand.programName}` }],
   }),
+  loaderDeps: ({ search }) => ({ from: search.from }),
+  // The session is read here, not with `useSignedIn`, so the served page
+  // already knows: that hook reads signed out until it mounts, and would offer
+  // "Sign in" to somebody who is. Only for a visitor the card is shown to. A
+  // failed read counts as signed out: this page needs the database for nothing
+  // else, so a card is no reason for it to fail.
+  loader: async ({ deps }) => {
+    if (deps.from !== "old-portal") {
+      return { signedIn: false };
+    }
+    const session = await getSession().catch(() => null);
+    return { signedIn: Boolean(session?.user) };
+  },
   component: Home,
 });
 
@@ -29,8 +52,26 @@ const PROPOSAL_PATH = PROJECT_STATUSES_IN_DISPLAY_ORDER.filter(
 }));
 
 function Home() {
+  const { from } = Route.useSearch();
+  const { signedIn } = Route.useLoaderData();
+  const navigate = useNavigate({ from: "/" });
+
   return (
     <main>
+      {from === "old-portal" && (
+        <div className="page-wrap pt-6">
+          <MovedPortalCard
+            onDismiss={() =>
+              void navigate({
+                replace: true,
+                resetScroll: false,
+                search: (prev) => ({ ...prev, from: undefined }),
+              })
+            }
+            signedIn={signedIn}
+          />
+        </div>
+      )}
       <section className="page-wrap pt-16 pb-10 text-center md:pt-20 md:pb-12">
         <p className="island-kicker">{brand.institutionName}</p>
         <h1 className="display-title mt-4">{brand.programName}</h1>

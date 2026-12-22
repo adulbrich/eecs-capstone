@@ -676,6 +676,9 @@ catalogue that decided the matrix below; #288 shipped it.
       proposal statuses from draft to published (#393). Nothing on the page looks
       pressable without being a link.
 - [x] Inventory linked from the site header.
+- [x] A dismissible card for a visitor the old portal redirected here
+      (`/?from=old-portal`): the portal moved, sign in with the same email
+      address, contact staff about a missing project.
 - [ ] Partial: Handbook is currently a separate Astro site; not yet linked or integrated.
 
 ## 16a. Link Sharing & Search Visibility
