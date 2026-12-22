@@ -1276,8 +1276,8 @@ RedirectMatch 302 ^/capstone/submission/ https://capstone.eecs.oregonstate.edu/?
 
 Every URL under that path lands on the home page. There is no map from an old
 project to its page here. `?from=old-portal` is what makes the home page show
-the card that says the portal moved and to sign in with the same email address,
-so keep the value exact: any other shows the plain page. It is a 302 because
+the card that says the portal moved and how to find your projects, so keep the
+value exact: any other shows the plain page. It is a 302 because
 browsers cache a 301, which would outlive the rule if it had to come off again.
 
 ---

@@ -10,8 +10,8 @@ import { Card } from "./ui/card";
  * for `?from=old-portal` only (DEPLOYMENT.md, 7a.9).
  *
  * "Missing one?" covers what a sign-in cannot bring up: a project an admin
- * filed for a partner, which carries the admin's address, and the drafts and
- * rejected proposals the import left behind (DEPLOYMENT.md, 7a.7).
+ * filed for a partner, which carries the admin's address, and the drafts,
+ * pending and rejected proposals the import left behind (DEPLOYMENT.md, 7a.7).
  */
 export function MovedPortalCard({
   onDismiss,
