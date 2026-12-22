@@ -40,7 +40,16 @@ export interface NoticeRecipient {
 
 /** One notice, before it is split into a bell row and an email. */
 export interface InventoryNotice {
+  /**
+   * The email's body where it says more than the bell (#957). The bell shows
+   * `message` under the title, so `message` leaves out what the title already
+   * says and is empty when that is everything; an email still needs a body
+   * under its subject, and keeps the one it always sent. Unset, the email
+   * sends `message`.
+   */
+  emailMessage?: string;
   link: string;
+  /** What the bell shows under the title: only what the title does not say. */
   message: string;
   recipient: NoticeRecipient;
   title: string;
@@ -62,7 +71,11 @@ export function toNotificationRow(
   if (!(notice && accountId)) {
     return null;
   }
-  const { recipient: _recipient, ...rest } = notice;
+  const {
+    emailMessage: _emailMessage,
+    recipient: _recipient,
+    ...rest
+  } = notice;
   return { ...rest, userId: accountId };
 }
 
@@ -167,7 +180,7 @@ export function notificationFor(
       recipient: requester,
       type: "inventory_request_rejected",
       title: `Request denied: ${prev.name}`,
-      message: input.comment ?? `Your request for ${prev.name} was denied.`,
+      ...denialWords(prev.name, input.comment),
       link: "/my/items?filter=closed",
     };
   }
@@ -199,13 +212,21 @@ export function notificationFor(
       // The day in the office's zone, not the server's: a window ending at
       // 7 pm in Corvallis is already tomorrow in UTC.
       const day = formatPickupWindow(null, input.pickupBy);
+      const [approved, ...terms] = reservedParagraphs(
+        prev.name,
+        input,
+        staffInbox
+      );
       return {
         recipient,
         type: "inventory_request_approved",
         title: day
           ? `Reserved: ${prev.name}. Pick up by ${day}.`
           : `Reserved: ${prev.name}.`,
-        message: reservedMessage(prev.name, input, staffInbox),
+        // The bell's two lines go to the terms, one to a line; the title
+        // already says the request was approved.
+        message: terms.join("\n"),
+        emailMessage: [approved, ...terms].join("\n\n"),
         link: "/my/items?filter=open",
       };
     }
@@ -214,7 +235,8 @@ export function notificationFor(
         recipient,
         type: "inventory_item_checked_out",
         title: `Checked out: ${prev.name}. Due ${formatDate(input.dueAt)}.`,
-        message: `${prev.name} is now in your hands.`,
+        message: "",
+        emailMessage: `${prev.name} is now in your hands.`,
         link: "/my/items?filter=open",
       };
     }
@@ -229,7 +251,7 @@ export function notificationFor(
           recipient,
           type: "inventory_item_returned",
           title: `Returned: ${prev.name}`,
-          message: `Thanks for returning ${prev.name}.`,
+          message: "",
           link: `/inventory/${prev.id}`,
         };
       }
@@ -237,8 +259,7 @@ export function notificationFor(
         recipient,
         type: "inventory_request_closed",
         title: `Request closed: ${prev.name}`,
-        message:
-          input.comment ?? `Your request for ${prev.name} was closed by staff.`,
+        message: input.comment ?? "",
         link: "/my/items?filter=closed",
       };
     }
@@ -248,16 +269,17 @@ export function notificationFor(
 }
 
 /**
- * A reservation's body, one paragraph per thing the holder acts on: the
- * window, where to go, the note verbatim, and who to write to when the time
- * does not suit. The bell shows only the title, so this reaches the holder by
- * email; `/my/items` shows the same terms from the stored columns.
+ * A reservation's body, one paragraph per thing the holder acts on: that it
+ * was approved, the window, where to go, the note verbatim, and who to write
+ * to when the time does not suit. The email sends them all; the bell, under a
+ * title that already says it was reserved, all but the first. `/my/items`
+ * shows the same terms from the stored columns.
  */
-function reservedMessage(
+function reservedParagraphs(
   name: string,
   input: TransitionNotice,
   staffInbox: string | null
-): string {
+): string[] {
   const when = pickupPhrase(input.pickupFrom, input.pickupBy);
   const place = input.pickupPlace?.trim();
   const note = input.pickupNote?.trim();
@@ -275,7 +297,22 @@ function reservedMessage(
   if (contact) {
     paragraphs.push(contact);
   }
-  return paragraphs.join("\n\n");
+  return paragraphs;
+}
+
+/**
+ * A denial's words, for an item line and a custom line alike: the reason staff
+ * gave, in the bell and the email; with none, nothing in the bell under its
+ * "Request denied" title, and a sentence in the email.
+ */
+function denialWords(
+  name: string,
+  reason: string | null | undefined
+): Pick<InventoryNotice, "emailMessage" | "message"> {
+  return {
+    emailMessage: reason ?? `Your request for ${name} was denied.`,
+    message: reason ?? "",
+  };
 }
 
 /** The person the item was held for, as the item row remembers them. */
@@ -321,7 +358,7 @@ export function customLineNotification(
         recipient,
         type: "inventory_custom_sourcing",
         title: `Sourcing: ${notice.name}`,
-        message: note ?? `Staff are getting ${notice.name}.`,
+        message: note ?? "",
         link: "/my/items?filter=open",
       };
     case "sourcing_note":
@@ -329,7 +366,7 @@ export function customLineNotification(
         recipient,
         type: "inventory_custom_sourcing_note",
         title: `Update on ${notice.name}`,
-        message: note ?? `The plan for ${notice.name} changed.`,
+        message: note ?? "",
         link: "/my/items?filter=open",
       };
     case "fulfilled": {
@@ -354,7 +391,7 @@ export function customLineNotification(
         recipient,
         type: "inventory_custom_rejected",
         title: `Request denied: ${notice.name}`,
-        message: note ?? `Your request for ${notice.name} was denied.`,
+        ...denialWords(notice.name, note),
         link: "/my/items?filter=closed",
       };
     default: {
@@ -406,7 +443,7 @@ export function overdueNotifications(
         userId: r.userId,
         type: "inventory_pickup_overdue",
         title: `Pickup window passed: ${r.itemName}`,
-        message: "Your reserved item is past its pickup window.",
+        message: "",
         link: `/inventory/${r.itemId}`,
       });
     }
@@ -415,7 +452,7 @@ export function overdueNotifications(
         userId: r.userId,
         type: "inventory_checkout_overdue",
         title: `Overdue: ${r.itemName}`,
-        message: "Your checked-out item is past its due date.",
+        message: "",
         link: `/inventory/${r.itemId}`,
       });
     }

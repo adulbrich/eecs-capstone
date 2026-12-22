@@ -494,6 +494,12 @@ catalogue that decided the matrix below; #288 shipped it.
       all read. Reads on load, on window focus, on opening, and after a navigation
       once the last read is 30 seconds old; it does not poll (#725). There is no
       notifications page, no pagination and no delete.
+- [x] Each bell row shows an icon for the notice's type, the title, the message
+      cut at two lines, and when it arrived in day words: "Today, 10:45 AM",
+      "Yesterday", a weekday within the week, then the date (#957). A message says
+      only what its title does not, so a staff comment, a comment's opening or the
+      pickup terms; a notice whose title says it all writes none. An inventory
+      notice that also goes by email keeps its full sentence in the email.
 - [x] Project events to the proposer: every status change, soft delete and
       restore, a non-internal comment on the project (a reply also notifies the
       parent comment's author), being made the proposer of a project by staff,

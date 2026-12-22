@@ -103,7 +103,7 @@ describe("notificationFor", () => {
     );
   });
 
-  it("gives the window, place, note and inbox one paragraph each", () => {
+  it("gives the window, place, note and inbox one paragraph each, and the bell all but the first", () => {
     const notice = notificationFor(
       item,
       {
@@ -117,15 +117,17 @@ describe("notificationFor", () => {
       null,
       "capstone@oregonstate.edu"
     );
-    expect(notice?.message).toBe(
-      [
-        "Your request for Oculus Quest 3 was approved.",
-        "Pick up on Oct 28, 2026, 2:00 PM to 4:00 PM.",
-        "Where to pick up: KEC 1148, the instructor office",
-        "Bring your student ID.",
-        "If this time doesn't work, email capstone@oregonstate.edu.",
-      ].join("\n\n")
+    const terms = [
+      "Pick up on Oct 28, 2026, 2:00 PM to 4:00 PM.",
+      "Where to pick up: KEC 1148, the instructor office",
+      "Bring your student ID.",
+      "If this time doesn't work, email capstone@oregonstate.edu.",
+    ];
+    expect(notice?.emailMessage).toBe(
+      ["Your request for Oculus Quest 3 was approved.", ...terms].join("\n\n")
     );
+    // The title already says it was reserved (#957).
+    expect(notice?.message).toBe(terms.join("\n"));
   });
 
   it("says pick up by for a deadline alone, and asks for no reply without one", () => {
@@ -136,8 +138,9 @@ describe("notificationFor", () => {
       null,
       "capstone@oregonstate.edu"
     );
+    expect(byDay?.emailMessage).toContain("Pick up by Oct 28, 2026.");
+    expect(byDay?.emailMessage).toContain("If this time doesn't work");
     expect(byDay?.message).toContain("Pick up by Oct 28, 2026.");
-    expect(byDay?.message).toContain("If this time doesn't work");
 
     const noDeadline = notificationFor(
       item,
@@ -146,9 +149,22 @@ describe("notificationFor", () => {
       null,
       "capstone@oregonstate.edu"
     );
-    expect(noDeadline?.message).toBe(
+    expect(noDeadline?.emailMessage).toBe(
       "Your request for Oculus Quest 3 was approved.\n\nWhere to pick up: KEC 1148"
     );
+    expect(noDeadline?.message).toBe("Where to pick up: KEC 1148");
+
+    const bare = notificationFor(
+      item,
+      { nextStatus: "reserved" },
+      { accountId: "u-holder", email: null },
+      null,
+      "capstone@oregonstate.edu"
+    );
+    expect(bare?.emailMessage).toBe(
+      "Your request for Oculus Quest 3 was approved."
+    );
+    expect(bare?.message).toBe("");
   });
 
   it("leaves the inbox line out when no inbox is configured", () => {
@@ -159,7 +175,7 @@ describe("notificationFor", () => {
       null,
       null
     );
-    expect(notice?.message).not.toContain("If this time");
+    expect(notice?.emailMessage).not.toContain("If this time");
   });
 
   it("announces a checkout with its due date, year included", () => {
@@ -258,6 +274,133 @@ describe("notificationFor", () => {
   });
 });
 
+// The bell shows the message under the title (#957), so a message that only
+// says the title again is empty there. An emailed notice keeps its sentence in
+// `emailMessage`, since an email needs a body under its subject.
+describe("a bell message says only what the title does not", () => {
+  const holder = { accountId: "u-holder", email: "holder@oregonstate.edu" };
+  const held = {
+    ...item,
+    currentHolderEmail: holder.email,
+    currentHolderId: holder.accountId,
+    status: "checked_out" as ItemStatus,
+  };
+
+  it("leaves a denial with no comment empty in the bell, worded in the email", () => {
+    const notice = notificationFor(item, { nextStatus: "available" }, null, {
+      outcome: "rejected",
+      requesterEmail: "req@oregonstate.edu",
+      requesterId: "u-req",
+    });
+    expect(notice?.message).toBe("");
+    expect(notice?.emailMessage).toBe(
+      "Your request for Oculus Quest 3 was denied."
+    );
+  });
+
+  it("puts a denial's comment in both", () => {
+    const notice = notificationFor(
+      item,
+      { comment: "Out of scope this term", nextStatus: "available" },
+      null,
+      { outcome: "rejected", requesterEmail: null, requesterId: "u-req" }
+    );
+    expect(notice?.message).toBe("Out of scope this term");
+    expect(notice?.emailMessage).toBe("Out of scope this term");
+  });
+
+  it("leaves a checkout empty in the bell, worded in the email", () => {
+    const notice = notificationFor(
+      item,
+      { dueAt: new Date("2026-09-01T12:00:00Z"), nextStatus: "checked_out" },
+      holder,
+      null
+    );
+    expect(notice?.message).toBe("");
+    expect(notice?.emailMessage).toBe("Oculus Quest 3 is now in your hands.");
+  });
+
+  it("leaves a return, and a close with no comment, empty", () => {
+    expect(
+      notificationFor(held, { nextStatus: "available" }, null, null)?.message
+    ).toBe("");
+    const closed = notificationFor(
+      { ...held, status: "reserved" as ItemStatus },
+      { nextStatus: "retired" },
+      null,
+      null
+    );
+    expect(closed?.message).toBe("");
+    expect(
+      notificationFor(
+        { ...held, status: "reserved" as ItemStatus },
+        { comment: "Item lost", nextStatus: "retired" },
+        null,
+        null
+      )?.message
+    ).toBe("Item lost");
+  });
+
+  it("leaves custom line notices with no note empty, and words an emailed denial", () => {
+    const line = {
+      name: "Thermal camera",
+      note: null,
+      requesterEmail: "req@oregonstate.edu",
+      requesterId: "u-req",
+    };
+    expect(customLineNotification("sourcing", line).message).toBe("");
+    expect(customLineNotification("sourcing_note", line).message).toBe("");
+    const denied = customLineNotification("rejected", line);
+    expect(denied.message).toBe("");
+    expect(denied.emailMessage).toBe(
+      "Your request for Thermal camera was denied."
+    );
+  });
+
+  it("leaves both overdue notices empty", () => {
+    const now = new Date("2026-08-12T00:00:00Z").getTime();
+    const past = new Date("2026-08-01T00:00:00Z");
+    const rows = overdueNotifications(
+      [
+        {
+          dueAt: past,
+          itemId: "i-1",
+          itemName: "Raspberry Pi 5",
+          pickupBy: null,
+          status: "checked_out",
+          userId: "u-1",
+        },
+        {
+          dueAt: null,
+          itemId: "i-2",
+          itemName: "FLIR One",
+          pickupBy: past,
+          status: "reserved",
+          userId: "u-1",
+        },
+      ],
+      now
+    );
+    expect(rows.map((row) => row.message)).toEqual(["", ""]);
+  });
+
+  it("keeps the email body off the bell row", () => {
+    const notice = notificationFor(
+      item,
+      { nextStatus: "checked_out" },
+      holder,
+      null
+    );
+    expect(toNotificationRow(notice)).toEqual({
+      link: "/my/items?filter=open",
+      message: "",
+      title: "Checked out: Oculus Quest 3. Due soon.",
+      type: "inventory_item_checked_out",
+      userId: "u-holder",
+    });
+  });
+});
+
 describe("overdueNotifications", () => {
   const NOW = new Date("2026-08-12T00:00:00Z").getTime();
   const past = new Date("2026-08-01T00:00:00Z");
@@ -343,13 +486,11 @@ describe("customLineNotification", () => {
       message: "Ordered from the vendor, two weeks",
       link: "/my/items?filter=open",
     });
-    expect(customLineNotification("sourcing", base).message).toBe(
-      "Staff are getting Thermal camera."
-    );
+    expect(customLineNotification("sourcing", base).message).toBe("");
     // Whitespace is not a note.
     expect(
       customLineNotification("sourcing", { ...base, note: "   " }).message
-    ).toBe("Staff are getting Thermal camera.");
+    ).toBe("");
   });
 
   it("announces a rewritten sourcing note as an update", () => {

@@ -922,9 +922,9 @@ describe("status timeline visibility and changes-requested feedback", () => {
       .from(notifications)
       .where(eq(notifications.userId, owner.id));
     const changeNotif = notifs.find((n) =>
-      n.message.includes("Changes requested")
+      n.title.startsWith("Changes requested")
     );
-    expect(changeNotif?.message).toContain("Please tighten the scope.");
+    expect(changeNotif?.message).toBe("Please tighten the scope.");
   });
 });
 

@@ -50,7 +50,7 @@ export async function notifyInventoryByEmail(
     await dispatch(
       address,
       notificationEmail({
-        message: notice.message,
+        message: notice.emailMessage ?? notice.message,
         title: notice.title,
         url: `${config.appBaseUrl}${notice.link}`,
       })

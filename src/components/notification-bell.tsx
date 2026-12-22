@@ -1,10 +1,30 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isRedirect, useRouter } from "@tanstack/react-router";
-import { Bell, BellRing } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import {
+  AlarmClock,
+  Bell,
+  BellRing,
+  CircleCheck,
+  CircleDot,
+  Clock,
+  FilePlus,
+  Link,
+  MessageSquare,
+  Package,
+  PackageCheck,
+  PackageMinus,
+  PackageOpen,
+  PackageX,
+  StickyNote,
+  Trash2,
+  UserCheck,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAction } from "#/lib/use-action";
 import { useSignedInUserId } from "#/lib/use-signed-in";
+import type { NotificationType } from "#/lib/vocabularies";
 import {
   getMyNotifications,
   markAllRead,
@@ -25,6 +45,45 @@ interface Notification {
 }
 
 const NOTIFICATIONS_KEY = ["notifications"] as const;
+
+/**
+ * One icon per notice type (#957), so a scan down the bell tells a comment
+ * from a status change from an inventory notice. A `Record` over the type, so
+ * a type added to `NOTIFICATION_TYPES` fails to compile here until it has one.
+ */
+const NOTICE_ICONS: Record<NotificationType, LucideIcon> = {
+  comment: MessageSquare,
+  inventory_checkout_overdue: AlarmClock,
+  inventory_custom_fulfilled: PackageCheck,
+  inventory_custom_rejected: PackageX,
+  inventory_custom_sourcing: Package,
+  inventory_custom_sourcing_note: StickyNote,
+  inventory_item_checked_out: PackageOpen,
+  inventory_item_returned: CircleCheck,
+  inventory_pickup_overdue: Clock,
+  inventory_request_approved: PackageCheck,
+  inventory_request_closed: PackageMinus,
+  inventory_request_rejected: PackageX,
+  project_duplicated: FilePlus,
+  projects_claimed: Link,
+  proposer_reassigned: UserCheck,
+  soft_delete: Trash2,
+  status_change: CircleDot,
+};
+
+/**
+ * The row's icon. A type this build does not know falls back to the bell
+ * rather than rendering `undefined`: a tab left open across a deploy that
+ * adds a type reads rows the server now writes, and would crash the header.
+ */
+function noticeIcon(type: string): LucideIcon {
+  return Object.hasOwn(NOTICE_ICONS, type)
+    ? NOTICE_ICONS[type as NotificationType]
+    : Bell;
+}
+
+/** Runs of blank lines, which would spend one of the row's two lines. */
+const BLANK_LINES = /\n\s*\n/gu;
 
 /**
  * How long a read stays fresh: a navigation or a remount within this reads
@@ -195,17 +254,11 @@ export function NotificationBell() {
                 }
                 key={n.id}
               >
-                <button
-                  className="hover:bg-secondary focus-visible:ring-ring/50 block w-full p-2 text-left text-sm outline-none focus-visible:ring-[3px] disabled:opacity-50"
+                <NoticeRow
                   disabled={busy}
+                  notice={n}
                   onClick={() => onClickNotification(n)}
-                  type="button"
-                >
-                  <div className="font-medium">{n.title}</div>
-                  <div className="text-muted-foreground text-xs">
-                    <LocalTime value={n.createdAt} />
-                  </div>
-                </button>
+                />
               </li>
             ))}
           </ul>
@@ -222,5 +275,50 @@ export function NotificationBell() {
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+/**
+ * One notice (#957): its type's icon, the title, the message clamped to two
+ * lines, and the time in day words. The clamp is CSS, so the whole message
+ * stays in the button's accessible name. A message the writer left empty,
+ * because the title says it all, takes no line.
+ */
+function NoticeRow({
+  disabled,
+  notice,
+  onClick,
+}: {
+  disabled: boolean;
+  notice: Notification;
+  onClick: () => void;
+}) {
+  const Icon = noticeIcon(notice.type);
+  const message = notice.message.trim().replace(BLANK_LINES, "\n");
+  return (
+    <button
+      className="group hover:bg-secondary focus-visible:ring-ring/50 flex w-full items-start gap-2.5 p-2 text-left text-sm outline-none focus-visible:ring-[3px] disabled:opacity-50"
+      disabled={disabled}
+      onClick={onClick}
+      type="button"
+    >
+      <span
+        aria-hidden="true"
+        className="bg-secondary text-muted-foreground group-hover:bg-background flex size-8 shrink-0 items-center justify-center rounded-full"
+      >
+        <Icon className="size-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium wrap-anywhere">{notice.title}</span>
+        {message && (
+          <span className="text-muted-foreground line-clamp-2 wrap-anywhere whitespace-pre-line">
+            {message}
+          </span>
+        )}
+        <span className="text-muted-foreground block text-xs">
+          <LocalTime dayWords value={notice.createdAt} />
+        </span>
+      </span>
+    </button>
   );
 }

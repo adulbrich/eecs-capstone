@@ -373,6 +373,39 @@ test("@smoke my items, each filter", async ({ page }) => {
   await checkA11y(page);
 });
 
+// The rows' icon circles and muted message text are colours no other scan
+// reaches, since the popover renders only once opened (#957). At 375px, where
+// global-setup's 2000-character notice with its unbroken word must stay
+// inside its row.
+test("the bell, open", async ({ page }) => {
+  await page.setViewportSize({ height: 812, width: 375 });
+  await page.goto("/my/items");
+  await waitForHydration(page);
+  const bell = page
+    .getByRole("button", { name: "Notifications" })
+    .filter({ visible: true })
+    .first();
+  await expect(bell.getByText(/^\d+\+?$/u)).toBeVisible();
+  await bell.click();
+  const popover = page.getByRole("dialog");
+  await waitForSurfaceSettled(popover);
+  await expect(popover.locator("time").first()).not.toContainText("UTC");
+  const rows = popover
+    .getByRole("button")
+    .filter({ has: page.locator("time") });
+  await expect(rows.first()).toBeVisible();
+  const overflowing = await rows.evaluateAll(
+    (buttons) =>
+      buttons.filter(
+        (b) =>
+          b.scrollWidth > b.clientWidth ||
+          b.getBoundingClientRect().right > window.innerWidth
+      ).length
+  );
+  expect(overflowing).toBe(0);
+  await checkA11y(page);
+});
+
 test("my items opens by saying what needs attention", async ({ page }) => {
   await page.goto("/my/items");
   await waitForHydration(page);
