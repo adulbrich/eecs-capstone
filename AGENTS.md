@@ -109,6 +109,11 @@ one paragraph under its title, with the consequences as its closing sentences an
 `## Consequences` heading. `scripts/check-doc-size.mjs` caps a quirk, an ADR and a UI
 convention by size. Add here only a rule that binds every turn.
 
+## Working on AWS
+
+The block below applies to AWS work only, its secrets rule included.
+Infrastructure here is Terraform in `infra/`, not CDK or CloudFormation.
+
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance
 
@@ -182,6 +187,3 @@ convention by size. Add here only a rule that binds every turn.
   `{{resolve:secretsmanager:secret-id:SecretString:json-key}}` with
   `asm-exec` so the secret resolves at runtime without entering context.
 <!-- END AWS Agent Toolkit rules -->
-
-Infrastructure here is Terraform in `infra/`, which outranks the CDK and
-CloudFormation preference above.
