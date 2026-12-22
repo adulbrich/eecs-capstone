@@ -390,19 +390,25 @@ test("the bell, open", async ({ page }) => {
   const popover = page.getByRole("dialog");
   await waitForSurfaceSettled(popover);
   await expect(popover.locator("time").first()).not.toContainText("UTC");
-  const rows = popover
+  await expect(
+    popover.getByRole("button", { name: /A11Y Long Notice/u })
+  ).toHaveCount(1);
+  // Each element, not only the row: the clamp hides overflow, so a word too
+  // long to wrap is cut off inside the message rather than spilling out.
+  const overflowing = await popover
     .getByRole("button")
-    .filter({ has: page.locator("time") });
-  await expect(rows.first()).toBeVisible();
-  const overflowing = await rows.evaluateAll(
-    (buttons) =>
-      buttons.filter(
-        (b) =>
-          b.scrollWidth > b.clientWidth ||
-          b.getBoundingClientRect().right > window.innerWidth
-      ).length
-  );
-  expect(overflowing).toBe(0);
+    .filter({ has: page.locator("time") })
+    .evaluateAll((rows) =>
+      rows
+        .flatMap((row) => [row, ...row.querySelectorAll("*")])
+        .filter(
+          (el) =>
+            el.scrollWidth > el.clientWidth ||
+            el.getBoundingClientRect().right > window.innerWidth
+        )
+        .map((el) => el.textContent?.slice(0, 40))
+    );
+  expect(overflowing).toEqual([]);
   await checkA11y(page);
 });
 
