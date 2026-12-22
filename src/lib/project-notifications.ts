@@ -9,8 +9,10 @@
  *
  * The transaction's job is the insert. This module's job is the choice.
  *
- * Every string here moved verbatim from `notify.ts`. Rewording any of them is
- * a separate change with its own reason, not a side effect of this one.
+ * The strings here moved verbatim from `notify.ts`. #957 reworded the
+ * messages once since, when the bell began to show them under the title: a
+ * message now says only what its title does not, and is empty when the title
+ * says it all. Reword one only for a reason of its own.
  */
 
 import type { NotificationRow } from "./notification-row";
@@ -51,14 +53,24 @@ function proposerToTell(
 }
 
 /**
- * What an archive adds to its notice (#489): how to run the project again. In
- * the title, because the bell shows a row's title and time and nothing else.
+ * What an archive adds to its notice (#489): how to run the project again,
+ * or nothing for any other status. In the message, under a title that says
+ * the project was archived (#957).
  */
 function rerunOffer(newStatus: ProjectStatus, count: number): string {
   if (newStatus !== "archived") {
     return "";
   }
-  return `. To run ${count === 1 ? "it" : "one"} again, duplicate it as a draft.`;
+  return `To run ${count === 1 ? "it" : "one"} again, duplicate it as a draft.`;
+}
+
+/**
+ * A message of several parts, one to a line, leaving out the empty ones. The
+ * bell keeps the line breaks, so a staff comment with no full stop does not
+ * run into the sentence after it.
+ */
+function lines(...parts: string[]): string {
+  return parts.filter((part) => part !== "").join("\n");
 }
 
 /** The notice a status change owes the proposer, or none. */
@@ -79,11 +91,8 @@ export function statusChangeNotification(
     type: "status_change",
     title: changesRequested
       ? `Changes requested on '${project.title}'`
-      : `Your project '${project.title}' is now ${newStatus}${rerunOffer(newStatus, 1)}`,
-    message:
-      changesRequested && trimmed
-        ? `Changes requested: ${trimmed}`
-        : `Status changed to ${newStatus}.`,
+      : `Your project '${project.title}' is now ${newStatus}`,
+    message: changesRequested && trimmed ? trimmed : rerunOffer(newStatus, 1),
     link: `/projects/${project.id}`,
   };
 }
@@ -102,7 +111,7 @@ export function softDeleteNotification(
     userId,
     type: "soft_delete",
     title: `Your project '${project.title}' was ${action} by staff`,
-    message: `Staff performed: ${action}.`,
+    message: "",
     link: `/projects/${project.id}`,
   };
 }
@@ -120,7 +129,7 @@ export function proposerReassignedNotification(
     userId,
     type: "proposer_reassigned",
     title: `You are now the proposer of '${project.title}'`,
-    message: "Staff assigned this project to you.",
+    message: "",
     link: `/projects/${project.id}`,
   };
 }
@@ -175,10 +184,10 @@ export function projectsClaimedNotification(
  * row that counts them and links to their list. Nobody is told twice, the
  * actor is never told, and a project with no proposer tells nobody.
  *
- * The batch comment rides in every row's message. `statusChangeNotification`
- * carries a comment only for changes requested, and its wording is pinned,
- * so the single-project row keeps its title and link and swaps the message
- * for one that carries the comment when staff wrote one.
+ * The batch comment rides in every row's message, ahead of an archive's offer
+ * to run the project again. `statusChangeNotification` carries a comment only
+ * for changes requested, so the single-project row keeps its title and link
+ * and swaps the message for one that carries the comment when staff wrote one.
  */
 export function batchStatusChangeNotifications(
   batch: readonly NotifiableProject[],
@@ -204,10 +213,7 @@ export function batchStatusChangeNotifications(
       if (single) {
         rows.push(
           trimmed
-            ? {
-                ...single,
-                message: `Status changed to ${newStatus}: ${trimmed}`,
-              }
+            ? { ...single, message: lines(trimmed, rerunOffer(newStatus, 1)) }
             : single
         );
       }
@@ -216,10 +222,8 @@ export function batchStatusChangeNotifications(
     rows.push({
       userId,
       type: "status_change",
-      title: `${theirs.length} of your projects were ${newStatus}${rerunOffer(newStatus, theirs.length)}`,
-      message: trimmed
-        ? `Status changed to ${newStatus}: ${trimmed}`
-        : `Status changed to ${newStatus}.`,
+      title: `${theirs.length} of your projects were ${newStatus}`,
+      message: lines(trimmed ?? "", rerunOffer(newStatus, theirs.length)),
       link: "/my/projects",
     });
   }

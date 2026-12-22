@@ -373,6 +373,47 @@ test("@smoke my items, each filter", async ({ page }) => {
   await checkA11y(page);
 });
 
+// The rows' icon circles and muted message text are colours no other scan
+// reaches, since the popover renders only once opened (#957). At 375px, where
+// global-setup's 2000-character notice with its unbroken word must stay
+// inside its row.
+test("the bell, open", async ({ page }) => {
+  await page.setViewportSize({ height: 812, width: 375 });
+  await page.goto("/my/items");
+  await waitForHydration(page);
+  const bell = page
+    .getByRole("button", { name: "Notifications" })
+    .filter({ visible: true })
+    .first();
+  await expect(bell.getByText(/^\d+\+?$/u)).toBeVisible();
+  await bell.click();
+  const popover = page.getByRole("dialog");
+  await waitForSurfaceSettled(popover);
+  await expect(popover.locator("time").first()).not.toContainText("UTC");
+  await expect(
+    popover.getByRole("button", { name: /A11Y Long Notice/u })
+  ).toHaveCount(1);
+  // Each element, not only the row: the clamp hides overflow, so a word too
+  // long to wrap is cut off inside the message rather than spilling out.
+  const overflowing = await popover
+    .getByRole("button")
+    // A row is the button that holds a `time`; "Mark all read" holds none,
+    // and a row's accessible name is its whole text, so no name picks rows.
+    .filter({ has: page.locator("time") })
+    .evaluateAll((rows) =>
+      rows
+        .flatMap((row) => [row, ...row.querySelectorAll("*")])
+        .filter(
+          (el) =>
+            el.scrollWidth > el.clientWidth ||
+            el.getBoundingClientRect().right > window.innerWidth
+        )
+        .map((el) => el.textContent?.slice(0, 40))
+    );
+  expect(overflowing).toEqual([]);
+  await checkA11y(page);
+});
+
 test("my items opens by saying what needs attention", async ({ page }) => {
   await page.goto("/my/items");
   await waitForHydration(page);

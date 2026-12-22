@@ -37,6 +37,17 @@ describe("LocalTime", () => {
     expect(rendered).not.toContain("UTC");
   });
 
+  it("renders day words after mount, and the same UTC text as the server before", () => {
+    const now = new Date().toISOString();
+    expect(renderToStaticMarkup(<LocalTime dayWords value={now} />)).toContain(
+      " UTC"
+    );
+    const { container } = render(<LocalTime dayWords value={now} />);
+    expect(container.querySelector("time")?.textContent).toMatch(
+      /^Today, \d{1,2}:\d{2} (?:AM|PM)$/u
+    );
+  });
+
   it("renders a date-only form whose visible text carries no time", () => {
     const { container } = render(<LocalTime dateOnly value={INSTANT} />);
     const el = container.querySelector("time");

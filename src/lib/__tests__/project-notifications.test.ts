@@ -34,7 +34,7 @@ describe("statusChangeNotification", () => {
     expect(row?.title).toBe(
       "Your project 'Fish ladder telemetry' is now approved"
     );
-    expect(row?.message).toBe("Status changed to approved.");
+    expect(row?.message).toBe("");
     expect(row?.link).toBe("/projects/p-1");
   });
 
@@ -64,10 +64,10 @@ describe("statusChangeNotification", () => {
       "  Tighten the objectives.  "
     );
     expect(row?.title).toBe("Changes requested on 'Fish ladder telemetry'");
-    expect(row?.message).toBe("Changes requested: Tighten the objectives.");
+    expect(row?.message).toBe("Tighten the objectives.");
   });
 
-  it("falls back to the plain message when the comment is blank", () => {
+  it("writes no message when the comment is blank", () => {
     // Whitespace only is treated as absent, which is why the trim happens
     // before the message is chosen rather than inside the template.
     const row = statusChangeNotification(
@@ -77,7 +77,7 @@ describe("statusChangeNotification", () => {
       "   "
     );
     expect(row?.title).toBe("Changes requested on 'Fish ladder telemetry'");
-    expect(row?.message).toBe("Status changed to changes_requested.");
+    expect(row?.message).toBe("");
   });
 
   it("does not quote a comment on any other status", () => {
@@ -87,39 +87,54 @@ describe("statusChangeNotification", () => {
       "u-staff",
       "Nice work"
     );
-    expect(row?.message).toBe("Status changed to approved.");
+    expect(row?.message).toBe("");
+  });
+
+  // The bell shows the message under the title (#957), so one that only says
+  // the title again is a line spent on nothing.
+  it("writes no message for a status the title already names", () => {
+    for (const status of PROJECT_STATUSES) {
+      if (status !== "archived") {
+        expect(
+          statusChangeNotification(project, status, "u-staff")?.message
+        ).toBe("");
+      }
+    }
   });
 });
 
-// In the title: the bell shows a row's title and time and never its message.
+// In the message since the bell shows it (#957); the title names the status.
 describe("the offer to run an archived project again (#489)", () => {
-  it("rides the title of a single archive", () => {
+  it("is the message of a single archive", () => {
     const row = statusChangeNotification(project, "archived", "u-staff");
     expect(row?.title).toBe(
-      "Your project 'Fish ladder telemetry' is now archived. To run it again, duplicate it as a draft."
+      "Your project 'Fish ladder telemetry' is now archived"
     );
-    expect(row?.message).toBe("Status changed to archived.");
+    expect(row?.message).toBe("To run it again, duplicate it as a draft.");
     expect(row?.link).toBe("/projects/p-1");
   });
 
-  it("rides no other status", () => {
+  it("rides no other status, and never the title", () => {
     for (const status of PROJECT_STATUSES) {
       const row = statusChangeNotification(project, status, "u-staff");
-      expect(row?.title.includes("duplicate it")).toBe(status === "archived");
+      expect(row?.message.includes("duplicate it")).toBe(status === "archived");
+      expect(row?.title.includes("duplicate it")).toBe(false);
     }
   });
 
-  it("reads the same on a batch row for one project", () => {
+  it("follows the comment, on a line of its own, on a batch row for one project", () => {
     const [row] = batchStatusChangeNotifications(
       [project],
       "archived",
       "u-staff",
-      "End of term."
+      "End of term"
     );
     expect(row.title).toBe(
-      "Your project 'Fish ladder telemetry' is now archived. To run it again, duplicate it as a draft."
+      "Your project 'Fish ladder telemetry' is now archived"
     );
-    expect(row.message).toBe("Status changed to archived: End of term.");
+    expect(row.message).toBe(
+      "End of term\nTo run it again, duplicate it as a draft."
+    );
   });
 
   it("speaks of one of several on a batch row that counts them", () => {
@@ -128,9 +143,8 @@ describe("the offer to run an archived project again (#489)", () => {
       "archived",
       "u-staff"
     );
-    expect(row.title).toBe(
-      "2 of your projects were archived. To run one again, duplicate it as a draft."
-    );
+    expect(row.title).toBe("2 of your projects were archived");
+    expect(row.message).toBe("To run one again, duplicate it as a draft.");
   });
 
   it("goes to neither the actor nor a project with no proposer", () => {
@@ -171,7 +185,7 @@ describe("projectDuplicatedNotification", () => {
 
 describe("softDeleteNotification", () => {
   it.each(["soft-deleted", "restored", "hard-deleted"] as const)(
-    "names the action in both the title and the message: %s",
+    "names the action in the title and writes no message: %s",
     (action) => {
       const row = softDeleteNotification(project, action, "u-staff");
       expect(row?.userId).toBe("u-proposer");
@@ -179,7 +193,7 @@ describe("softDeleteNotification", () => {
       expect(row?.title).toBe(
         `Your project 'Fish ladder telemetry' was ${action} by staff`
       );
-      expect(row?.message).toBe(`Staff performed: ${action}.`);
+      expect(row?.message).toBe("");
       expect(row?.link).toBe("/projects/p-1");
     }
   );
@@ -267,6 +281,10 @@ describe("proposerReassignedNotification", () => {
     const row = proposerReassignedNotification(project, "u-staff");
     expect(row?.userId).toBe("u-proposer");
     expect(row?.type).toBe("proposer_reassigned");
+    expect(row?.title).toBe(
+      "You are now the proposer of 'Fish ladder telemetry'"
+    );
+    expect(row?.message).toBe("");
     expect(row?.link).toBe("/projects/p-1");
   });
 
@@ -314,9 +332,8 @@ describe("batchStatusChangeNotifications", () => {
       {
         userId: "u-a",
         type: "status_change",
-        title:
-          "3 of your projects were archived. To run one again, duplicate it as a draft.",
-        message: "Status changed to archived.",
+        title: "3 of your projects were archived",
+        message: "To run one again, duplicate it as a draft.",
         link: "/my/projects",
       },
     ]);
@@ -347,8 +364,8 @@ describe("batchStatusChangeNotifications", () => {
       "  Welcome to the fall catalog.  "
     );
     expect(rows.map((r) => [r.userId, r.message])).toEqual([
-      ["u-a", "Status changed to published: Welcome to the fall catalog."],
-      ["u-b", "Status changed to published: Welcome to the fall catalog."],
+      ["u-a", "Welcome to the fall catalog."],
+      ["u-b", "Welcome to the fall catalog."],
     ]);
     expect(rows[1].title).toBe("Your project 'p-3' is now published");
     expect(rows[1].link).toBe("/projects/p-3");
@@ -361,7 +378,7 @@ describe("batchStatusChangeNotifications", () => {
       "u-staff",
       "   "
     );
-    expect(row.message).toBe("Status changed to archived.");
+    expect(row.message).toBe("To run one again, duplicate it as a draft.");
   });
 });
 
@@ -381,10 +398,6 @@ describe("batchStatusChangeNotifications, on generated batches", () => {
   test.prop([generatedBatch, fc.constantFrom("archived", "published")])(
     "tells each proposer once, by title for one project and by count for more",
     (batch, status) => {
-      const offer =
-        status === "archived"
-          ? ". To run one again, duplicate it as a draft."
-          : "";
       const told = batch.filter((row) => row.proposerId !== ACTOR);
       const expected = new Map(
         told.flatMap(({ proposerId }) => {
@@ -395,7 +408,7 @@ describe("batchStatusChangeNotifications, on generated batches", () => {
           const title =
             theirs.length === 1
               ? statusChangeNotification(theirs[0], status, ACTOR)?.title
-              : `${theirs.length} of your projects were ${status}${offer}`;
+              : `${theirs.length} of your projects were ${status}`;
           return [[proposerId, title] as const];
         })
       );
@@ -404,6 +417,68 @@ describe("batchStatusChangeNotifications, on generated batches", () => {
       expect(new Map(rows.map((row) => [row.userId, row.title]))).toEqual(
         expected
       );
+    }
+  );
+});
+
+describe("batchStatusChangeNotifications, messages on generated batches", () => {
+  test.prop([
+    generatedBatch,
+    fc.constantFrom("archived", "published"),
+    fc.option(trickyText({ maxLength: 40 }), { nil: undefined }),
+  ])(
+    "carries a written comment first and an archive's offer last, in the message only",
+    (batch, status, note) => {
+      const written = note?.trim();
+      for (const row of batchStatusChangeNotifications(
+        batch,
+        status,
+        ACTOR,
+        note
+      )) {
+        const parts = row.message === "" ? [] : row.message.split("\n");
+        if (written) {
+          expect(row.message.startsWith(written)).toBe(true);
+        }
+        expect(
+          parts.at(-1)?.endsWith("duplicate it as a draft.") ?? false
+        ).toBe(status === "archived");
+        expect(row.title.includes("duplicate it")).toBe(false);
+      }
+    }
+  );
+});
+
+describe("statusChangeNotification, on generated input", () => {
+  const someone = fc.constantFrom("u-a", "u-b", "u-staff");
+  test.prop([
+    fc.record({
+      id: fc.uuid(),
+      proposerId: fc.option(someone, { nil: null }),
+      title: trickyText({ maxLength: 8 }),
+    }),
+    fc.constantFrom(...PROJECT_STATUSES),
+    someone,
+    fc.oneof(
+      fc.constantFrom(undefined, "", "   ", "a\n\nb"),
+      trickyText({ maxLength: 12 })
+    ),
+  ])(
+    "writes the trimmed comment on changes requested, the offer on archive, and otherwise nothing",
+    (row, status, actor, note) => {
+      const notice = statusChangeNotification(row, status, actor, note);
+      expect(notice === null).toBe(!row.proposerId || row.proposerId === actor);
+      if (!notice) {
+        return;
+      }
+      let expected = "";
+      if (status === "archived") {
+        expected = "To run it again, duplicate it as a draft.";
+      }
+      if (status === "changes_requested" && note?.trim()) {
+        expected = note.trim();
+      }
+      expect(notice.message).toBe(expected);
     }
   );
 });

@@ -19,12 +19,14 @@ import { installResizeObserver } from "./radix-jsdom";
 
 let session: { user: { id: string } } | null = null;
 let unread = 2;
+// A test that needs its own rows sets these; the rest read the default row.
+let rows: Record<string, unknown>[] | null = null;
 
 vi.mock("#/server/notifications", () => ({
   getMyNotifications: vi.fn(() =>
     Promise.resolve({
       count: unread,
-      rows: [
+      rows: rows ?? [
         {
           createdAt: "2026-09-01T12:00:00Z",
           id: "n1",
@@ -81,6 +83,7 @@ afterEach(() => {
   focusManager.setFocused(undefined);
   session = null;
   unread = 2;
+  rows = null;
   resolvedListeners.clear();
 });
 
@@ -291,5 +294,77 @@ describe("NotificationBell, mounted twice", () => {
     });
     expect(bells()).toHaveLength(2);
     expect(mockedRead).not.toHaveBeenCalled();
+  });
+});
+
+describe("NotificationBell, a notice's row (#957)", () => {
+  const notice = (over: Record<string, unknown>) => ({
+    createdAt: new Date(Date.now() - 60_000).toISOString(),
+    id: "n1",
+    link: null,
+    message: "",
+    read: false,
+    title: "Reserved: Oculus Quest 3",
+    type: "inventory_request_approved",
+    ...over,
+  });
+
+  async function openedRow(name: RegExp) {
+    session = { user: { id: "u1" } };
+    renderTwoBells();
+    await settledOnMount();
+    fireEvent.click(bells()[0]);
+    return screen.findByRole("button", { name });
+  }
+
+  it("shows the message under the title, one line per paragraph, and the time in day words", async () => {
+    rows = [notice({ message: "Pick up on Oct 28.\n\n\nWhere: KEC 1148\n" })];
+    const row = await openedRow(/Reserved: Oculus Quest 3/u);
+
+    expect(row.textContent).toContain("Pick up on Oct 28.\nWhere: KEC 1148");
+    await waitFor(() =>
+      expect(row.querySelector("time")?.textContent).toMatch(
+        /^Today, \d{1,2}:\d{2} (?:AM|PM)$/u
+      )
+    );
+  });
+
+  it("gives an empty message no line", async () => {
+    rows = [notice({ message: "  \n " })];
+    const row = await openedRow(/Reserved: Oculus Quest 3/u);
+    const time = row.querySelector("time")?.textContent ?? "";
+
+    expect(row.textContent).toBe(`Reserved: Oculus Quest 3${time}`);
+  });
+
+  it("keeps the whole message in the accessible name past the two-line clamp", async () => {
+    const long = `${"Long staff comment. ".repeat(40)}The end.`;
+    rows = [
+      notice({
+        message: long,
+        title: "New comment on 'Bees'",
+        type: "comment",
+      }),
+    ];
+
+    expect(
+      await openedRow(/New comment on 'Bees'Long staff comment\. .*The end\./u)
+    ).toBeTruthy();
+  });
+
+  it("draws the type's icon, and the bell for a type this build does not know", async () => {
+    rows = [
+      notice({ id: "n1", title: "Comment row", type: "comment" }),
+      notice({
+        id: "n2",
+        title: "Future row",
+        type: "a_type_from_a_later_deploy",
+      }),
+    ];
+    const comment = await openedRow(/Comment row/u);
+    const future = screen.getByRole("button", { name: /Future row/u });
+
+    expect(comment.querySelector("svg.lucide-message-square")).not.toBeNull();
+    expect(future.querySelector("svg.lucide-bell")).not.toBeNull();
   });
 });

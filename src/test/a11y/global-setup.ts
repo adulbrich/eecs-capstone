@@ -34,6 +34,7 @@ function bookmarkProjectTitle(slot: number): string {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BASE_URL = "http://localhost:3000";
 const NEW_PROPOSER_EMAIL = "a11y-new-proposer@example.com";
+const A11Y_LONG_NOTICE_TITLE = "A11Y Long Notice";
 
 export default async function globalSetup(config: FullConfig) {
   loadDotenv({ path: [".env.local", ".env"] });
@@ -476,6 +477,31 @@ async function createFixtures(
   }
 
   const newProposerDraftId = await createNewProposerDraft(db);
+
+  // The longest message the bell can be handed, a batch comment, with an
+  // unbroken word in it, so "the bell, open" checks the row stays inside the
+  // popover (#957). Rewritten each run with a fresh time so it is among the
+  // ten newest; read, so the unread count the other scans wait on is the
+  // seed's.
+  await db
+    .delete(schema.notifications)
+    .where(
+      and(
+        eq(schema.notifications.userId, owner.id),
+        eq(schema.notifications.title, A11Y_LONG_NOTICE_TITLE)
+      )
+    );
+  await db.insert(schema.notifications).values({
+    link: "/my/projects",
+    message: `${"x".repeat(300)} ${"Long staff comment. ".repeat(85)}`.slice(
+      0,
+      2000
+    ),
+    read: true,
+    title: A11Y_LONG_NOTICE_TITLE,
+    type: "status_change",
+    userId: owner.id,
+  });
 
   const bookmarkProjectIds = await createBookmarkProjects(
     db,

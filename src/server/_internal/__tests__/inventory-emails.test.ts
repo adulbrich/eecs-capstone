@@ -41,6 +41,25 @@ describe("notifyInventoryByEmail", () => {
     expect(email.text).toContain("https://app/my/items?filter=open");
   });
 
+  it("mails the email's own body where it differs from the bell's (#957)", async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+
+    await notifyInventoryByEmail(
+      {
+        ...approved,
+        emailMessage: "Oculus Quest 3 is now in your hands.",
+        message: "",
+        type: "inventory_item_checked_out",
+      },
+      { send },
+      CONFIG
+    );
+
+    expect(send.mock.calls[0]?.[1].text).toContain(
+      "Oculus Quest 3 is now in your hands."
+    );
+  });
+
   it("reaches a walk-in holder who has an address and no account", async () => {
     const send = vi.fn().mockResolvedValue(undefined);
 
