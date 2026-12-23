@@ -1776,6 +1776,8 @@ The CloudFront VPC origin again takes 15 to 30+ minutes to delete. RDS writes a
 final snapshot named `eecs-capstone-db-final` (delete it separately if you do not
 want it). The Terraform state bucket (`eecs-capstone-tfstate`) is not managed by
 this config; delete it manually if you are done with the project.
+The hand-made agent role also survives; see
+[Remove the role](#remove-the-role).
 
 ---
 
@@ -1883,3 +1885,95 @@ cannot be, so read it as a summary and not as the contract.
 - `.github/workflows/deploy.yml` manual deploy workflow.
 - `scripts/migrate.mjs` production migration runner.
 - `scripts/promote-admin.mjs` first-admin bootstrap.
+
+## 14. Read-only AWS access for AI agents
+
+Optional developer tooling: the app and the deploy do not use it. The AWS MCP server
+lets a coding agent call AWS, and it should do that as `capstone-agent-readonly`,
+never as an administrator. The role was created by hand and Terraform does not
+manage it, so `terraform destroy` leaves it behind.
+
+**What it can reach.** The role has the AWS `ReadOnlyAccess` managed policy and one
+inline policy, `deny-secrets`. `ReadOnlyAccess` covers the whole account, not only
+this project: production logs, configuration and S3 objects, including uploads and
+the access logs that hold visitor addresses (ADR-0036). Anything else put in the
+account is readable too.
+
+**Why the deny exists.** Do not remove it as clutter:
+
+- The Terraform state in `eecs-capstone-tfstate` holds the generated database
+  password and auth secret in plain text, and `ReadOnlyAccess` can read it.
+- `eecs-capstone-ops` (7a.0b) holds student data for the legacy import.
+- The app's secrets are in Secrets Manager and its configuration in SSM.
+  `ReadOnlyAccess` can read SSM parameter values. The Secrets Manager line keeps
+  secret values out if another policy is ever attached to the role.
+
+Add any new bucket or store that holds secrets or personal data to the deny.
+
+**Who can assume it.** Only an IAM Identity Center session with the
+`OSUAdministratorAccess` permission set in this account. Anyone holding that set
+can.
+
+The deny binds this role only. An agent that runs the CLI with an administrator
+profile still has administrator access.
+
+### Create the role
+
+Needed once per account.
+
+```bash
+ACCOUNT_ID=$(aws --profile aws-capstone1 sts get-caller-identity --query Account --output text)
+SSO_ROLE_ARN=$(aws --profile aws-capstone1 iam list-roles \
+  --path-prefix /aws-reserved/sso.amazonaws.com/ \
+  --query "Roles[?contains(RoleName,'AWSReservedSSO_OSUAdministratorAccess_')].Arn" \
+  --output text)
+: "${SSO_ROLE_ARN:?no OSUAdministratorAccess role in this account}"
+
+aws --profile aws-capstone1 iam create-role --role-name capstone-agent-readonly \
+  --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"arn:aws:iam::'"$ACCOUNT_ID"':root"},"Action":"sts:AssumeRole","Condition":{"ArnLike":{"aws:PrincipalArn":"'"${SSO_ROLE_ARN%_*}"'_*"}}}]}'
+
+aws --profile aws-capstone1 iam attach-role-policy --role-name capstone-agent-readonly \
+  --policy-arn arn:aws:iam::aws:policy/ReadOnlyAccess
+
+aws --profile aws-capstone1 iam put-role-policy --role-name capstone-agent-readonly \
+  --policy-name deny-secrets --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"s3:GetObject*","Resource":["arn:aws:s3:::eecs-capstone-tfstate/*","arn:aws:s3:::eecs-capstone-ops/*"]},{"Effect":"Deny","Action":["secretsmanager:GetSecretValue","secretsmanager:BatchGetSecretValue","ssm:GetParameter*"],"Resource":"*"}]}'
+```
+
+### Set up a machine
+
+You need an AWS CLI recent enough to have `aws login`, and `uv` for `uvx`.
+
+`agent-toolkit` is the profile that holds your own administrator login, and
+`agent-readonly` assumes the role from it. Sign in to the console with the
+permission set first.
+
+```bash
+aws login --profile agent-toolkit --region us-west-2
+ACCOUNT_ID=$(aws --profile agent-toolkit sts get-caller-identity --query Account --output text)
+aws configure set role_arn "arn:aws:iam::${ACCOUNT_ID}:role/capstone-agent-readonly" --profile agent-readonly
+aws configure set source_profile agent-toolkit --profile agent-readonly
+aws configure set region us-west-2 --profile agent-readonly
+```
+
+When the server reports expired credentials, run the `aws login` line again.
+
+Add the server to your agent for this repo only. In Claude Code, from the checkout:
+
+```bash
+claude mcp add-json aws-mcp '{"type":"stdio","command":"uvx","args":["mcp-proxy-for-aws-cli@latest","https://aws-mcp.us-east-1.api.aws/mcp"],"env":{"AWS_MCP_PROXY_PROFILES":"agent-readonly"}}' --scope local
+```
+
+Do not use `aws configure agent-toolkit` for this. It installs for your whole user
+account, and the server entry it writes names no profile, so it takes whatever
+`AWS_PROFILE` is set to.
+
+Start a new agent session and ask it for the caller identity through the AWS MCP
+server. The ARN must name `capstone-agent-readonly`.
+
+### Remove the role
+
+```bash
+aws --profile aws-capstone1 iam delete-role-policy --role-name capstone-agent-readonly --policy-name deny-secrets
+aws --profile aws-capstone1 iam detach-role-policy --role-name capstone-agent-readonly --policy-arn arn:aws:iam::aws:policy/ReadOnlyAccess
+aws --profile aws-capstone1 iam delete-role --role-name capstone-agent-readonly
+```
