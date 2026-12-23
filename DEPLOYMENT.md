@@ -1930,7 +1930,7 @@ permission set first.
 ```bash
 aws login --profile agent-toolkit --region us-west-2
 ACCOUNT_ID=$(aws --profile agent-toolkit sts get-caller-identity --query Account --output text)
-aws configure set role_arn "arn:aws:iam::$ACCOUNT_ID:role/capstone-agent-readonly" --profile agent-readonly
+aws configure set role_arn "arn:aws:iam::${ACCOUNT_ID}:role/capstone-agent-readonly" --profile agent-readonly
 aws configure set source_profile agent-toolkit --profile agent-readonly
 aws configure set region us-west-2 --profile agent-readonly
 ```
