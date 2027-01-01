@@ -116,19 +116,16 @@ data "aws_iam_policy_document" "github_assume" {
     # approval gate later, create a GitHub Environment (e.g. "production") with
     # required reviewers and add "repo:.../...:environment:production" here.
     #
-    # StringLike (not StringEquals) because GitHub appends the immutable
-    # owner/repo numeric IDs to `sub` for a period after a rename (e.g.
-    # "repo:owner@123/repo@456:ref:..."), to stop a renamed repo's old name
-    # from being reclaimed by someone else and inheriting this trust policy.
-    # The wildcard is anchored right after a literal "@" so it only ever
-    # absorbs the numeric ID suffix -- it cannot match an unrelated
-    # attacker-registered "adulbrich2" or "eecs-capstone-evil".
+    # The owner and repository IDs are part of the match on purpose. GitHub puts
+    # them in `sub` so that whoever claims a released username cannot inherit
+    # this trust, and a wildcard after the "@" would give that up. Read the
+    # prefix GitHub sends with:
+    #   gh api repos/<owner>/<repo>/actions/oidc/customization/sub
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${var.github_owner}/${var.github_repo}:ref:refs/heads/${var.deploy_branch}",
-        "repo:${var.github_owner}@*/${var.github_repo}@*:ref:refs/heads/${var.deploy_branch}",
+        "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}:ref:refs/heads/${var.deploy_branch}",
       ]
     }
   }
@@ -139,6 +136,10 @@ resource "aws_iam_role" "github_deploy" {
   assume_role_policy = data.aws_iam_policy_document.github_assume.json
 
   tags = { Name = "${var.project}-github-deploy" }
+}
+
+locals {
+  ecs_arn_prefix = "arn:aws:ecs:${var.region}:${data.aws_caller_identity.current.account_id}"
 }
 
 data "aws_iam_policy_document" "github_deploy" {
@@ -162,19 +163,45 @@ data "aws_iam_policy_document" "github_deploy" {
     resources = [aws_ecr_repository.app.arn]
   }
 
+  # The account is shared, so each ECS action names this project's cluster,
+  # service or task family. These two stay on "*": DescribeTaskDefinition has no
+  # resource-level permissions, and AWS's own docs disagree on whether
+  # RegisterTaskDefinition does. PassRoles below limits what a registered
+  # definition can run as.
   statement {
-    sid = "EcsDeploy"
+    sid = "EcsTaskDefinitions"
     actions = [
-      "ecs:RegisterTaskDefinition",
-      "ecs:DeregisterTaskDefinition",
       "ecs:DescribeTaskDefinition",
-      "ecs:UpdateService",
-      "ecs:DescribeServices",
-      "ecs:RunTask",
-      "ecs:DescribeTasks",
-      "ecs:ListTasks",
+      "ecs:RegisterTaskDefinition",
     ]
     resources = ["*"]
+  }
+
+  statement {
+    sid = "EcsService"
+    actions = [
+      "ecs:DescribeServices",
+      "ecs:UpdateService",
+    ]
+    resources = ["${local.ecs_arn_prefix}:service/${aws_ecs_cluster.main.name}/${aws_ecs_service.app.name}"]
+  }
+
+  statement {
+    sid       = "EcsRunMigration"
+    actions   = ["ecs:RunTask"]
+    resources = ["${local.ecs_arn_prefix}:task-definition/${aws_ecs_task_definition.app.family}:*"]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.main.arn]
+    }
+  }
+
+  statement {
+    sid       = "EcsWatchMigration"
+    actions   = ["ecs:DescribeTasks"]
+    resources = ["${local.ecs_arn_prefix}:task/${aws_ecs_cluster.main.name}/*"]
   }
 
   statement {

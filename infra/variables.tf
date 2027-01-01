@@ -116,6 +116,21 @@ variable "github_repo" {
   type        = string
 }
 
+# Public, and fixed for the life of the account and the repository, so they are
+# defaults here rather than lines in the gitignored terraform.tfvars. A rename
+# keeps both; a transfer to another owner changes the first.
+variable "github_owner_id" {
+  description = "Numeric GitHub ID of github_owner, matched by the OIDC deploy role trust policy."
+  type        = string
+  default     = "11705901"
+}
+
+variable "github_repo_id" {
+  description = "Numeric GitHub ID of github_repo, matched by the OIDC deploy role trust policy."
+  type        = string
+  default     = "1240099200"
+}
+
 variable "email_reply_to" {
   description = "Reply-To address for outbound mail. Empty means replies land on the unattended noreply@ mailbox. It is not part of DKIM alignment, so it need not be a verified identity or even sit on the sending domain, which is why an ordinary OSU mailbox works here."
   type        = string
