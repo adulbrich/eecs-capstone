@@ -27,7 +27,10 @@ claim it        fix/ feat/ ...                                           review 
    context past what it can hold.
 2. **Branch from a fresh `origin/main`.** `git fetch origin main` first; a stale
    local `main` is how rebase conflicts start. Prefix the branch with the commit
-   type: `fix/`, `feat/`, `test/`, `docs/`, `chore/`, `ci/`, `refactor/`.
+   type: `feat/`, `fix/`, `docs/`, `test/`, `refactor/`, `style/`, `perf/`,
+   `build/`, `ci/` or `chore/`, then one segment with no further slash. The
+   `Branch names` ruleset refuses the push that creates any other branch, a
+   `claude/` one included, so rename it first: `git branch -m fix/<topic>`.
 3. **Commit, by name.** Stage paths, never `git add -A`. The subject is Conventional
    Commits with a lowercase imperative: `fix(projects): stop the proposer field
    lying about pending changes`. `AGENTS.md` has the full rule and the reason.
@@ -85,6 +88,7 @@ first column is what stops you locally; the last is what stops the merge.
 | An agent's PR body ends its commit-body part with `Assisted-by: Claude Code`                                                             |                                      | `guard-gh.mjs` refuses `gh pr create` and `gh pr edit` when the body it can read lacks the line above `---` | none: a PR a person opens alone has no trailer                                                                             |
 | A UI change carries a screenshot in the PR body, or the opt-out line with a reason                                                       |                                      | `guard-gh.mjs` warns on `gh pr create` and `gh pr edit`                                                     | `pr-text`, over the changed files and the body                                                                             |
 | Stage by name; never commit on `main`                                                                                                    | `pre-commit` branch check            | `guard-git.mjs` refuses `add -A`, `commit -a`, a commit on `main`                                           | ruleset rejects a push to `main`                                                                                           |
+| Branch named `<commit type>/<topic>`; Dependabot's pass as they come                                                                     |                                      |                                                                                                             | `Branch names` ruleset rejects the push that creates it                                                                    |
 | No force push at `main`, `reset --hard`, `clean -f`, `branch -D`                                                                         |                                      | `guard-git.mjs`                                                                                             | ruleset (force push)                                                                                                       |
 | Generated and personal files are not hand-edited                                                                                         |                                      | `guard-edits.mjs`                                                                                           |                                                                                                                            |
 | Biome clean                                                                                                                              | `pre-commit`, staged files           | `after-edit.mjs`                                                                                            | `verify`                                                                                                                   |
@@ -97,11 +101,11 @@ first column is what stops you locally; the last is what stops the merge.
 Skipping locally: `LEFTHOOK=0 git commit` or `--no-verify`. The Claude Code hooks and
 CI catch what was skipped, so skipping moves the failure rather than removing it.
 
-The checks that block a merge are registered on the `main` ruleset. The list
-endpoint does not carry the rules, so it takes two calls:
+The checks that block a merge are registered on the `main` ruleset, not on
+`Branch names`. The list endpoint does not carry the rules, so it takes two calls:
 
 ```bash
-gh api repos/adulbrich/eecs-capstone/rulesets --jq '.[].id'
+gh api repos/adulbrich/eecs-capstone/rulesets --jq '.[] | "\(.id) \(.name)"'
 ```
 
 ```bash
