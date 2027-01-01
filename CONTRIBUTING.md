@@ -135,19 +135,24 @@ an admin about a new report only if they watch the repository for "All Activity"
 
 1. Open the report under Security, then Advisories, and comment within a week. The
    reporter sees the comment. To someone who wrote to the mailbox instead, reply from
-   your own OSU address and ask for the details there.
-2. Reproduce it on a local copy. If it is real, click "Accept and open as draft",
-   which keeps it private. If not, say why and click "Close security advisory".
-3. Fix it through the process above, with a title that does not describe the hole,
-   because the PR is public before the fix is deployed. When that exposure is too
-   much, use "Start a temporary private fork" on the advisory instead. CI does not
-   run there and its merge skips the branch ruleset, so run every suite locally first.
+   your own OSU address, ask for the details there, and enter them yourself with "New
+   draft security advisory".
+2. Reproduce it on a local copy and tell the reporter the result. If it is real, click
+   "Accept and open as draft", which keeps it private. If not, say why and click
+   "Close security advisory".
+3. Fix it through the process above, minus the issue. The PR is public before the fix
+   is deployed, so keep the hole out of the branch name, commits, title and body. When
+   the diff alone gives too much away, use "Start a temporary private fork" on the
+   advisory instead. CI does not run there and its merge skips the branch ruleset, so
+   run every suite and the review loop locally first.
 4. Merge and run Deploy.
 5. Fill in the affected product, versions and severity, then click "Publish advisory".
    There are no releases, so give the versions as commits. A CVE is optional. GitHub
-   credits whoever used the form, and they can decline.
+   credits whoever used the form. Name a mail reporter in the description, and remove
+   the credit of anyone who asked for none.
 
-The policy asks reporters for 90 days of silence, so treat that as the deadline.
+The policy asks reporters to stay quiet until the fix is deployed, or for 90 days if it
+is not, so treat 90 days as the deadline.
 
 ## Working with Claude Code
 
