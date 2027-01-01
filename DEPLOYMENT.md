@@ -132,6 +132,13 @@ github_repo      = "eecs-capstone"
 github_client_id = "Ov23xxxxxxxxxxxxxxxx"        # from step 3.1 (not secret)
 ```
 
+A copy of this repo under another owner also sets `github_owner_id` and
+`github_repo_id`, which default to `adulbrich/eecs-capstone`; read them with
+`gh api repos/<owner>/<repo> --jq '.owner.id, .id'`. The deploy role trusts the exact
+pair, so a wrong one fails at "Configure AWS credentials". A repository created
+before 2026-07-15 sends no IDs until it opts in to immutable subject claims in its
+OIDC settings.
+
 `alarm_email` needs nothing here. It defaults to `eecs-capstone@oregonstate.edu`
 in `infra/variables.tf`, the same shared mailbox `email_reply_to` and
 `email_staff_inbox` default to; set it only to send alarm mail somewhere else.

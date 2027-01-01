@@ -1,7 +1,7 @@
 # Copy to terraform.tfvars and fill in. Required values have no defaults.
 
 github_owner = "your-org-or-user"
-github_repo  = "cs-capstone"
+github_repo  = "eecs-capstone"
 
 # Optional overrides:
 # region           = "us-west-2"

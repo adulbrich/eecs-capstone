@@ -19,7 +19,9 @@ See the full design in `../.claude/plans/` (the approved deployment plan).
    (e.g. `eecs-capstone-tfstate`), then uncomment the `backend "s3"` block in
    `providers.tf`. State holds generated DB/auth secrets, so keep it private.
 2. `cp terraform.tfvars.example terraform.tfvars` and fill in `github_owner`
-   and `github_repo`.
+   and `github_repo`. A copy of this repo under another owner also sets
+   `github_owner_id` and `github_repo_id`, or the Deploy workflow cannot assume
+   its role.
 3. `terraform init`
 4. `terraform apply`
    - The `aws_cloudfront_vpc_origin` resource takes **15-30+ minutes** to
