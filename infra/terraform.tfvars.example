@@ -1,7 +1,7 @@
 # Copy to terraform.tfvars and fill in. Required values have no defaults.
 
 github_owner = "your-org-or-user"
-github_repo  = "cs-capstone"
+github_repo  = "eecs-capstone"
 
 # The deploy role trusts the numeric IDs too, and both default to
 # adulbrich/eecs-capstone. Deploying another copy, set them from

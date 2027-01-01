@@ -399,8 +399,8 @@ data.
 
 `aws_iam_role.preview_github_deploy`, trusted on
 `repo:<owner>/<repo>:environment:preview` instead of a branch ref, which is the
-swap anticipated at `infra/iam.tf:105-107`. The `StringLike` renamed-repo
-variant from `infra/iam.tf:121` is kept.
+swap anticipated in `infra/iam.tf`. The owner and repository carry their numeric
+IDs, as in that file's production trust policy.
 
 This is a requirement rather than an implementation detail: **an
 environment-scoped subject drops the ref from the OIDC claim entirely**, so any

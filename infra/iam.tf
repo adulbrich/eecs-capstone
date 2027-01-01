@@ -163,11 +163,11 @@ data "aws_iam_policy_document" "github_deploy" {
     resources = [aws_ecr_repository.app.arn]
   }
 
-  # The account is shared, so each ECS action names this project's cluster,
-  # service or task family. These two stay on "*": DescribeTaskDefinition has no
-  # resource-level permissions, and AWS's own docs disagree on whether
-  # RegisterTaskDefinition does. PassRoles below limits what a registered
-  # definition can run as.
+  # The account is shared, so the ECS statements after this one name this
+  # project's cluster, service or task family. These two actions stay on "*":
+  # DescribeTaskDefinition has no resource-level permissions, and AWS's own docs
+  # disagree on whether RegisterTaskDefinition does. PassRoles below limits what
+  # a registered definition can run as.
   statement {
     sid = "EcsTaskDefinitions"
     actions = [
