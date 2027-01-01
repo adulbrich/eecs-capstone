@@ -23,10 +23,12 @@ instead of attaching it.
 
 ## Test on your own copy
 
-`README.md` sets up the app locally with seeded accounts for each role. Test there.
+[README.md](README.md) sets up the app locally, and
+[docs/ONBOARDING.md](docs/ONBOARDING.md) lists the seeded account for each role and
+how to sign in as one. Test there.
 
 `capstone.eecs.oregonstate.edu` is the production site. It holds real students' and
-project partners' data, and it runs on Oregon State University systems. This policy
+project partners' data, and it belongs to Oregon State University. This policy
 does not give permission to test it, and the maintainers cannot give that permission
 for the university. If you notice a problem there in normal use, please report it.
 
