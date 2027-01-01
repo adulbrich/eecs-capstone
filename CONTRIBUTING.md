@@ -127,6 +127,28 @@ slow, so run the one the change touches:
 Run tests on the Node in `.nvmrc`. `docs/QUIRKS.md` has the Vitest section for
 everything that goes wrong here.
 
+## Handling a vulnerability report
+
+`SECURITY.md` is what a reporter reads. This is the maintainer's half. GitHub emails
+an admin about a new report only if they watch the repository for "All Activity" or
+"Security alerts" and have email on for watched repositories.
+
+1. Open the report under Security, then Advisories, and comment within a week. The
+   reporter sees the comment. To someone who wrote to the mailbox instead, reply from
+   your own OSU address and ask for the details there.
+2. Reproduce it on a local copy. If it is real, click "Accept and open as draft",
+   which keeps it private. If not, say why and click "Close security advisory".
+3. Fix it through the process above, with a title that does not describe the hole,
+   because the PR is public before the fix is deployed. When that exposure is too
+   much, use "Start a temporary private fork" on the advisory instead. CI does not
+   run there and its merge skips the branch ruleset, so run every suite locally first.
+4. Merge and run Deploy.
+5. Fill in the affected product, versions and severity, then click "Publish advisory".
+   There are no releases, so give the versions as commits. A CVE is optional. GitHub
+   credits whoever used the form, and they can decline.
+
+The policy asks reporters for 90 days of silence, so treat that as the deadline.
+
 ## Working with Claude Code
 
 `.claude/settings.json` enables the `mattpocock-skills` plugin and installs the
